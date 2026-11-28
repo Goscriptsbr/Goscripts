@@ -330,10 +330,17 @@ func store_update_check() -> void:
 # e manda o "endereço" deste celular para o servidor avisar de convites, mensagens e presentes
 var _push_asked := false
 var push_token := ""
+var _push_at := 0
+var _push_err := ""
 func push_setup() -> void:
-	if _push_asked or not Engine.has_singleton("SinucouGoogle"):
+	# tenta de novo a cada volta ao menu enquanto não tiver o token (a 1ª vez pode falhar sem internet)
+	if push_token != "" or not Engine.has_singleton("SinucouGoogle"):
+		return
+	var now := Time.get_ticks_msec()
+	if _push_asked and now - _push_at < 60000:
 		return
 	_push_asked = true
+	_push_at = now
 	var sg = Engine.get_singleton("SinucouGoogle")
 	if not sg.is_connected("push_token", _on_push_token):
 		sg.connect("push_token", _on_push_token, CONNECT_DEFERRED)
@@ -341,6 +348,12 @@ func push_setup() -> void:
 
 
 func _on_push_token(t: String) -> void:
+	if t.begins_with("ERR:"):  # o Firebase não deu o token: manda o motivo pro servidor (diagnóstico)
+		if server_ok:
+			world_send({"t": "push_err", "why": t.substr(4, 200)})
+		else:
+			_push_err = t.substr(4, 200)
+		return
 	push_token = t
 	if server_ok:
 		world_send({"t": "push_token", "token": t})
@@ -599,6 +612,9 @@ func _world_msg(m: Dictionary) -> void:
 			server_ok = true
 			if push_token != "":
 				world_send({"t": "push_token", "token": push_token})
+			elif _push_err != "":
+				world_send({"t": "push_err", "why": _push_err})
+				_push_err = ""
 			if away_mode:
 				world_send({"t": "rejoin"})
 			coins_sent = int(game.save.coins)

@@ -103,8 +103,9 @@ public class SinucouGoogle extends GodotPlugin {
                 }
                 FirebaseMessaging.getInstance().getToken().addOnSuccessListener(t -> {
                     if (t != null) emitSignal("push_token", t);
-                });
-            } catch (Throwable e) { /* sem Firebase: segue sem notificação */ }
+                    else emitSignal("push_token", "ERR:token vazio");
+                }).addOnFailureListener(e -> emitSignal("push_token", "ERR:" + e.getClass().getSimpleName() + ": " + e.getMessage()));
+            } catch (Throwable e) { emitSignal("push_token", "ERR:" + e.getClass().getSimpleName() + ": " + e.getMessage()); }
         });
     }
 

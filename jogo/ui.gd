@@ -5276,7 +5276,9 @@ func show_screen(sname: String) -> void:
 		if game.gift != null:
 			game.gift.on_menu()
 		game.net.store_update_check()
-		if bool(game.save.get("tut_done", false)):
+		# quem jogava antes do tutorial existir nunca ganhou "tut_done": vale também quem já jogou
+		if bool(game.save.get("tut_done", false)) or int(game.save.get("played", 0)) > 0 \
+				or int(game.save.get("truco_wins", 0)) + int(game.save.get("truco_losses", 0)) > 0:
 			game.net.push_setup()
 		if _store_upd_pending >= 0:
 			show_store_update.call_deferred(_store_upd_pending)

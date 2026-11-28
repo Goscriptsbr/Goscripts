@@ -1270,6 +1270,7 @@ function onMsg(c, op, payload) {
       if (pl && tk.length > 20 && pl.push !== tk) { pl.push = tk; saveSoon(); console.log("push: celular registrado " + c.code); }
       break;
     }
+    case "push_err": console.log("push: " + (c.code || "?") + " não conseguiu o token do Firebase: " + String(m.why || "").slice(0, 200)); break;
     case "bg": c.bg = !!m.on; if (c.code === OWNER_CODE || [...clients.values()].length < 400) console.log("push: " + c.code + (c.bg ? " minimizou" : " voltou")); break;
     case "ping": sendJ(c, { t: "pong" }); break;
     case "block": { // bloquear / desbloquear alguém
