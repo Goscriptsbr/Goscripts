@@ -31,9 +31,9 @@ var rule_cards: Array = []
 var rule_online_box: Control
 var lobby_info: HBoxContainer   # [ {"r": regra, "b": Button} ] (tela da sinuca e tela online)
 const RULE_INFO := {
-	"classic": ["CLÁSSICA", "Regra oficial da bola 8", "8"],
-	"bar": ["REGRA DE BAR", "Bola do outro passa a vez  •  falta = 2 tacadas  •  preta + bola do outro = chance", "🍺"],
-	"cantada": ["BOLA CANTADA", "Toque na caçapa: a preta tem que cair nela", "🎯"],
+	"classic": ["CLÁSSICA", "Regra oficial da bola 8: lisas ou listradas e depois a preta", "8"],
+	"bar": ["REGRA DE BAR", "Matou bola do outro, passa a vez  •  falta dá 2 tacadas  •  preta + bola do outro = chance", "🍺"],
+	"cantada": ["BOLA CANTADA", "Na hora da preta, toque na caçapa: ela tem que cair exatamente lá", "🎯"],
 }
 var diff_desc: Label
 var inv_sub := "cue"
@@ -1148,22 +1148,35 @@ func _seg_paint(btns: Array, sel: int, cols: Array) -> void:
 		b.add_theme_stylebox_override("hover", sbox(col.lightened(0.12), 22, Color.WHITE, 3, 8))
 
 
+# faixa escura em volta de um grupo de botões (parece um seletor só)
+func _track(h: Control) -> PanelContainer:
+	var pc := PanelContainer.new()
+	var sb := sbox(Color(0, 0, 0, 0.35), 26, Color(1, 1, 1, 0.08), 1, 0)
+	sb.content_margin_left = 4
+	sb.content_margin_right = 4
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.add_child(h)
+	return pc
+
+
 func _section(t: String) -> Label:
-	var l := mk_lbl(t, 14, Color("f4c542"), 2)
+	var l := mk_lbl(t, 13, Color("f4c542"), 2)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	return l
 
 
 func _build_play() -> void:
-	var v := mk_screen("play", 14)
+	var v := mk_screen("play", 12)
 	add_bg("play", "res://assets/menu_bg.jpg", 0.15)
 	var hd := Control.new()
-	hd.custom_minimum_size = Vector2(700, 86)
+	hd.custom_minimum_size = Vector2(700, 58)
+	hd.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	hd.draw.connect(func():
 		var f: Font = ThemeDB.fallback_font
-		hd.draw_string_outline(f, Vector2(0, 54), "SINUCA", HORIZONTAL_ALIGNMENT_CENTER, 700, 58, 10, Color("3a2402"))
-		hd.draw_string(f, Vector2(0, 54), "SINUCA", HORIZONTAL_ALIGNMENT_CENTER, 700, 58, Color("f7c33a"))
-		hd.draw_string(f, Vector2(0, 82), "ESCOLHA A REGRA E COMO VOCÊ QUER JOGAR", HORIZONTAL_ALIGNMENT_CENTER, 700, 18, Color(1, 1, 1, 0.75)))
+		hd.draw_string_outline(f, Vector2(0, 50), "SINUCA", HORIZONTAL_ALIGNMENT_CENTER, 700, 54, 10, Color("3a2402"))
+		hd.draw_string(f, Vector2(0, 50), "SINUCA", HORIZONTAL_ALIGNMENT_CENTER, 700, 54, Color("f7c33a")))
 	v.add_child(hd)
 	v.add_child(rule_row())
 	var row := HBoxContainer.new()
@@ -1179,40 +1192,47 @@ func _build_play() -> void:
 	row.add_child(c1)
 	row.add_child(c2)
 	row.add_child(c3)
-	# dificuldade
-	var dp := PanelContainer.new()
-	dp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	dp.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.85), 28, Color(1, 1, 1, 0.2), 2, 10))
-	v.add_child(dp)
+	# opções da partida contra a IA: dificuldade e aposta lado a lado, num painel só
+	var op := PanelContainer.new()
+	op.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	op.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.88), 24, Color(1, 1, 1, 0.16), 2, 10))
+	v.add_child(op)
+	var oh := HBoxContainer.new()
+	oh.add_theme_constant_override("separation", 22)
+	op.add_child(margin(oh, 10))
+	var g1 := VBoxContainer.new()
+	g1.add_theme_constant_override("separation", 4)
+	oh.add_child(g1)
 	var dh := HBoxContainer.new()
-	dh.add_theme_constant_override("separation", 10)
-	dp.add_child(margin(dh, 10))
-	var dl := mk_lbl("IA:", 18, Color("f4c542"), 2)
-	dl.custom_minimum_size = Vector2(44, 0)
+	dh.add_theme_constant_override("separation", 8)
+	g1.add_child(dh)
+	var dl := mk_lbl("IA", 18, Color("f4c542"), 2)
+	dl.custom_minimum_size = Vector2(34, 0)
 	dh.add_child(dl)
-	var names := ["★  FÁCIL", "★★  MÉDIO", "★★★  DIFÍCIL"]
+	var names := ["★ FÁCIL", "★★ MÉDIO", "★★★ DIFÍCIL"]
 	diff_btns.clear()
 	for i in 3:
-		var b := mk_btn(names[i], 170, 48, GRAY, 19)
+		var b := mk_btn(names[i], 146, 44, GRAY, 17)
 		b.pressed.connect(_set_diff.bind(i))
 		diff_btns.append(b)
 		dh.add_child(b)
-	diff_desc = mk_lbl("", 15, Color(1, 1, 1, 0.8))
-	diff_desc.custom_minimum_size = Vector2(300, 0)
-	dh.add_child(diff_desc)
-	var sp2 := PanelContainer.new()
-	sp2.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	sp2.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.85), 28, Color(0.96, 0.77, 0.26, 0.45), 2, 10))
-	v.add_child(sp2)
+	diff_desc = mk_lbl("", 14, Color(1, 1, 1, 0.7))
+	g1.add_child(diff_desc)
+	var sep := ColorRect.new()
+	sep.color = Color(1, 1, 1, 0.12)
+	sep.custom_minimum_size = Vector2(2, 70)
+	oh.add_child(sep)
+	var g2 := VBoxContainer.new()
+	g2.add_theme_constant_override("separation", 4)
+	oh.add_child(g2)
 	var shh := HBoxContainer.new()
-	shh.add_theme_constant_override("separation", 10)
-	sp2.add_child(margin(shh, 8))
-	var sl := mk_lbl("APOSTA:", 18, Color("f4c542"), 2)
+	shh.add_theme_constant_override("separation", 8)
+	g2.add_child(shh)
+	var sl := mk_lbl("APOSTA", 18, Color("f4c542"), 2)
 	shh.add_child(sl)
 	shh.add_child(stake_row("bet_ai", game.AI_STAKES))
-	bet_hint_ai = mk_lbl("", 15, Color("ffe066"), 2)
-	bet_hint_ai.custom_minimum_size = Vector2(300, 0)
-	shh.add_child(bet_hint_ai)
+	bet_hint_ai = mk_lbl("", 14, Color("ffe08a"), 2)
+	g2.add_child(bet_hint_ai)
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 18)
 	brow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1230,37 +1250,75 @@ func _build_play() -> void:
 	_set_diff(diff_sel)
 
 
-# cartões de regra da sinuca: Clássica, Regra de Bar e Bola Cantada
+# escolha da regra da sinuca: três abas com ícone (Clássica, Regra de Bar, Bola Cantada)
+# e uma linha só embaixo explicando a regra escolhida
+var rule_desc: Label
 func rule_row(compact: bool = false) -> Control:
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pc.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.88), 24, Color(1, 1, 1, 0.16), 2, 10))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	pc.add_child(margin(vb, 10))
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 10)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(hb)
+	var lb := mk_lbl("REGRA", 18, Color("f4c542"), 2)
+	lb.custom_minimum_size = Vector2(70, 0)
+	hb.add_child(lb)
+	var short := {"classic": "CLÁSSICA", "bar": "DE BAR", "cantada": "BOLA CANTADA"}
 	for r in game.RULES:
-		var info: Array = RULE_INFO[r]
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(250, 58) if compact else Vector2(300, 76)
+		b.custom_minimum_size = Vector2(230, 50)
 		b.text = ""
-		var vb := VBoxContainer.new()
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		vb.add_theme_constant_override("separation", 0)
-		vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var t := mk_lbl(str(info[0]), 18 if compact else 21, Color.WHITE, 3)
+		var rr := str(r)
+		var ic := Control.new()
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.position = Vector2(14, 9)
+		ic.size = Vector2(32, 32)
+		ic.draw.connect(_rule_icon.bind(ic, rr))
+		b.add_child(ic)
+		var t := mk_lbl(str(short[rr]), 19, Color.WHITE, 3)
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(t)
-		var d := mk_lbl(str(info[1]), 12 if compact else 13, Color(1, 1, 1, 0.78), 2)
-		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.custom_minimum_size.x = b.custom_minimum_size.x - 20
-		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vb.add_child(d)
-		b.add_child(vb)
+		t.position = Vector2(52, 0)
+		t.size = Vector2(170, 50)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(t)
 		b.pressed.connect(_set_rule.bind(r))
 		rule_cards.append({"r": r, "b": b})
 		hb.add_child(b)
+	rule_desc = mk_lbl("", 15, Color(1, 1, 1, 0.82), 2)
+	vb.add_child(rule_desc)
 	call_deferred("_paint_rules")
-	return hb
+	return pc
+
+
+# ícones desenhados: bola 8 (clássica), copo de chope (bar), alvo na caçapa (cantada)
+func _rule_icon(c: Control, r: String) -> void:
+	var ctr := Vector2(16, 16)
+	match r:
+		"classic":
+			c.draw_circle(ctr + Vector2(1, 2), 14, Color(0, 0, 0, 0.35))
+			c.draw_circle(ctr, 14, Color("111111"))
+			c.draw_circle(ctr, 6.5, Color.WHITE)
+			c.draw_string(ThemeDB.fallback_font, ctr + Vector2(-6, 4.5), "8", HORIZONTAL_ALIGNMENT_CENTER, 12, 12, Color.BLACK)
+			c.draw_circle(ctr + Vector2(-5, -6), 3, Color(1, 1, 1, 0.35))
+		"bar":
+			var body := Rect2(6, 8, 16, 21)
+			c.draw_rect(body, Color("f2a81d"))
+			c.draw_rect(Rect2(6, 4, 16, 7), Color("fff6dc"))
+			c.draw_circle(Vector2(9, 5), 3.2, Color("fff6dc"))
+			c.draw_circle(Vector2(19, 5), 3.2, Color("fff6dc"))
+			c.draw_arc(Vector2(23, 18), 5.5, -PI / 2.0, PI / 2.0, 12, Color("fff6dc"), 2.6)
+			c.draw_line(Vector2(11, 14), Vector2(11, 26), Color(1, 1, 1, 0.35), 2.0)
+		"cantada":
+			c.draw_circle(ctr, 14, Color("e5484d"))
+			c.draw_circle(ctr, 10, Color.WHITE)
+			c.draw_circle(ctr, 6, Color("e5484d"))
+			c.draw_circle(ctr, 2.5, Color.WHITE)
 
 
 func _set_rule(r: String) -> void:
@@ -1281,9 +1339,13 @@ func _paint_rules() -> void:
 			continue
 		var on: bool = str(e.r) == cur
 		var col: Color = cols[e.r] if on else Color(0.07, 0.1, 0.16, 0.92)
-		b.add_theme_stylebox_override("normal", sbox(col, 18, Color(1, 0.88, 0.35) if on else Color(1, 1, 1, 0.16), 3 if on else 2, 8 if on else 0))
+		b.add_theme_stylebox_override("normal", sbox(col, 25, Color(1, 0.88, 0.35) if on else Color(1, 1, 1, 0.16), 3 if on else 2, 6 if on else 0))
 		b.add_theme_stylebox_override("hover", sbox(col.lightened(0.1), 18, Color.WHITE, 3, 8))
 		b.add_theme_stylebox_override("pressed", sbox(col.darkened(0.1), 18, Color.WHITE, 3, 4))
+	if rule_desc != null and is_instance_valid(rule_desc):
+		var info: Array = RULE_INFO.get(cur, RULE_INFO["classic"])
+		rule_desc.text = str(info[1])
+		rule_desc.add_theme_color_override("font_color", (cols.get(cur, Color.WHITE) as Color).lightened(0.55))
 
 
 func _build_online() -> void:
@@ -1314,24 +1376,24 @@ func _build_online() -> void:
 	lp.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.88), 26, Color(1, 1, 1, 0.18), 2, 12))
 	body.add_child(lp)
 	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 6)
+	lv.add_theme_constant_override("separation", 5)
 	lv.alignment = BoxContainer.ALIGNMENT_CENTER
-	lp.add_child(margin(lv, 12))
+	lp.add_child(margin(lv, 14))
 	lv.add_child(_section("JOGO"))
 	var gs := HBoxContainer.new()
 	gs.add_theme_constant_override("separation", 10)
-	lv.add_child(gs)
+	lv.add_child(_track(gs))
 	for k in [["sinuca", "SINUCA"], ["truco", "TRUCO"]]:
-		var gb := mk_btn(k[1], 190, 50, GRAY, 22)
+		var gb := mk_btn(k[1], 186, 44, GRAY, 20)
 		gb.pressed.connect(_online_game.bind(k[0]))
 		online_game_btns[k[0]] = gb
 		gs.add_child(gb)
 	lv.add_child(_section("MESA"))
 	var ts := HBoxContainer.new()
 	ts.add_theme_constant_override("separation", 10)
-	lv.add_child(ts)
+	lv.add_child(_track(ts))
 	for k in [[false, "1 CONTRA 1"], [true, "2 CONTRA 2"]]:
-		var tb := mk_btn(k[1], 190, 50, GRAY, 20)
+		var tb := mk_btn(k[1], 186, 44, GRAY, 19)
 		tb.pressed.connect(_online_team.bind(k[0]))
 		team_btns[k[0]] = tb
 		ts.add_child(tb)
@@ -1342,9 +1404,9 @@ func _build_online() -> void:
 	rule_online_box.add_child(_section("REGRA  (SALAS COM AMIGOS)"))
 	var rs := HBoxContainer.new()
 	rs.add_theme_constant_override("separation", 8)
-	rule_online_box.add_child(rs)
+	rule_online_box.add_child(_track(rs))
 	for r in game.RULES:
-		var rb := mk_btn({"classic": "CLÁSSICA", "bar": "DE BAR", "cantada": "CANTADA"}[r], 124, 40, GRAY, 17)
+		var rb := mk_btn({"classic": "CLÁSSICA", "bar": "DE BAR", "cantada": "CANTADA"}[r], 122, 38, GRAY, 16)
 		rb.pressed.connect(_set_rule.bind(r))
 		rule_cards.append({"r": r, "b": rb})
 		rs.add_child(rb)
@@ -1352,23 +1414,23 @@ func _build_online() -> void:
 	lv.add_child(_section("CONEXÃO"))
 	var cs := HBoxContainer.new()
 	cs.add_theme_constant_override("separation", 10)
-	lv.add_child(cs)
+	lv.add_child(_track(cs))
 	for k in [["world", "INTERNET"], ["lan", "MESMO WI-FI"]]:
-		var mb := mk_btn(k[1], 190, 50, GRAY, 19)
+		var mb := mk_btn(k[1], 186, 44, GRAY, 18)
 		mb.pressed.connect(_online_mode.bind(k[0]))
 		online_mode_btns[k[0]] = mb
 		cs.add_child(mb)
 	var lbr := HBoxContainer.new()
 	lbr.add_theme_constant_override("separation", 10)
 	lv.add_child(lbr)
-	lobby_btn = mk_btn("CRIAR LOBBY", 190, 52, Color("8e44ad"), 19)
+	lobby_btn = mk_btn("CRIAR LOBBY", 186, 46, Color("8e44ad"), 18)
 	lobby_btn.pressed.connect(func(): lobby_create_ask(""))
 	lbr.add_child(lobby_btn)
-	tour_btn = mk_btn("CRIAR TORNEIO", 190, 52, Color("c0392b"), 19)
+	tour_btn = mk_btn("CRIAR TORNEIO", 186, 46, Color("c0392b"), 18)
 	tour_btn.pressed.connect(tour_create_ask)
 	lbr.add_child(tour_btn)
 	var fb := icon_btn("AMIGOS  •  CONVIDAR", "people", Color("16897f"), 390)
-	fb.custom_minimum_size = Vector2(390, 52)
+	fb.custom_minimum_size = Vector2(382, 46)
 	fb.pressed.connect(show_screen.bind("amigos"))
 	lv.add_child(fb)
 	lv.add_child(_section("APOSTA (MOEDAS)"))
