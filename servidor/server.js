@@ -652,7 +652,9 @@ function pushTo(code, kind, title, text, from, data) {
   if (c && !c.bg) { pushDiag(from, who + " está com o jogo aberto: aviso só dentro do jogo"); return false; }
   const rk = code + "|" + kind + "|" + (from || "");
   const now = Date.now();
-  if (now - (pushRate.get(rk) || 0) < 20000) { pushDiag(from, "espera 20s entre notificações iguais"); return false; }
+  // pedidos de amizade são reenviados pelo celular a cada conexão: só notifica 1 vez a cada 12 h
+  const win = (kind === "req" || kind === "acc") ? 12 * 3600 * 1000 : 20000;
+  if (now - (pushRate.get(rk) || 0) < win) { if (win === 20000) pushDiag(from, "espera 20s entre notificações iguais"); return false; }
   pushRate.set(rk, now);
   if (pushRate.size > 20000) pushRate.clear();
   const token = pl.push;
@@ -660,7 +662,7 @@ function pushTo(code, kind, title, text, from, data) {
     if (!at) return pushDiag(from, "não consegui o acesso do Firebase");
     const msg = { message: { token, notification: { title: String(title).slice(0, 80), body: String(text).slice(0, 160) },
       android: { priority: "HIGH", notification: { channel_id: "sinucou", sound: "default", tag: kind + (from || "") } },
-      data: Object.assign({ kind, from: from || "" }, data || {}) } };
+      data: Object.assign({ kind, sender: from || "" }, data || {}) } };
     const body = JSON.stringify(msg);
     const rq = https.request({ host: "fcm.googleapis.com", path: "/v1/projects/" + FCM_SA.project_id + "/messages:send", method: "POST", headers: { Authorization: "Bearer " + at, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } }, (r) => {
       let b = ""; r.setEncoding("utf8");
@@ -668,7 +670,7 @@ function pushTo(code, kind, title, text, from, data) {
       r.on("end", () => {
         if (r.statusCode === 200) pushDiag(from, "enviada para " + who + " (" + kind + ")");
         else pushDiag(from, "Firebase recusou (" + r.statusCode + "): " + b.slice(0, 120));
-        if (r.statusCode === 404 || /UNREGISTERED|INVALID_ARGUMENT/.test(b)) { if (pl.push === token) { delete pl.push; saveSoon(); } }
+        if (r.statusCode === 404 || /UNREGISTERED|registration token/i.test(b)) { if (pl.push === token) { delete pl.push; saveSoon(); } }
       });
     });
     rq.on("error", () => {});
