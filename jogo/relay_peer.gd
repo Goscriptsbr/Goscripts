@@ -32,6 +32,15 @@ func announce() -> void:
 		peer_connected.emit(p)
 
 
+# o outro voltou depois de cair: "desconecta e conecta" de novo para a Godot zerar o cache de RPC dele
+func peer_back(p: int) -> void:
+	if others.has(p):
+		others.erase(p)
+		peer_disconnected.emit(p)
+	others.append(p)
+	peer_connected.emit(p)
+
+
 func peer_gone(p: int) -> void:
 	if others.has(p):
 		others.erase(p)

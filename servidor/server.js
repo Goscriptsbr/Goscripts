@@ -721,6 +721,11 @@ function onMsg(c, op, payload) {
       clients.set(code, c);
       remember(c);
       sendJ(c, { t: "welcome", code, online: clients.size, app: appVersion() });
+      const aw = awayIdx.get(code);
+      if (aw && aw.room.members.length) {
+        const opp = aw.room.members[0];
+        sendJ(c, { t: "can_rejoin", game: aw.room.game, role: aw.peer === 1 ? "host" : "guest", name: opp ? opp.name : "", secs: Math.max(1, Math.round((aw.until - Date.now()) / 1000)) });
+      }
       const box = mailbox.get(code);
       if (box) {
         mailbox.delete(code);
@@ -1153,6 +1158,7 @@ function onMsg(c, op, payload) {
       break;
     }
     case "leave": leaveRoom(c); break;
+    case "rejoin": rejoinMsg(c, m); break;
     case "ping": sendJ(c, { t: "pong" }); break;
     case "block": { // bloquear / desbloquear alguém
       if (!c.code) return;
@@ -1261,6 +1267,8 @@ function matchSeats(seats, game, stake, ownerSeat, rule) {
   if (stake) for (const p of list) betOpen.set(p.code, { room: room.id, stake, claimed: false, at: Date.now() });
   const players = [];
   seats.forEach((p, i) => { if (p) { p.room = room; p.peer = i + 1; p.status = "jogando"; const e = playersDir.get(p.code); players.push({ peer: i + 1, name: p.name, code: p.code, felt: p.felt || "", wfx: p.wfx || "", av: e && e.prof ? e.prof.av : "b8", fr: e && e.prof ? e.prof.fr : "" }); } });
+  room.players = players;
+  room.owner = owner;
   for (const p of list) {
     const opp = list.find((o) => o !== p) || p;
     sendJ(p, { t: "match", role: p.peer === 1 ? "host" : "guest", peer: p.peer, game, seats: room.seats, players, opp: { name: opp.name, code: opp.code }, stake, owner, rule });
@@ -1392,6 +1400,67 @@ function relay(c, payload) {
   }
 }
 
+// ------------------------------------------------------------ queda de conexão no meio da partida
+// Quem cai (internet, app fechado sem querer) tem a vaga guardada por AWAY_MS. O outro fica esperando
+// ("Fulano caiu, esperando voltar"). Se voltar a tempo, o jogo pergunta se quer voltar à partida e
+// ele entra de novo no mesmo lugar; se não voltar, a partida acaba como antes (quem ficou ganha).
+const AWAY_MS = 60000;
+const awayIdx = new Map(); // code -> { room, peer, name, until, timer }
+function goAway(c) {
+  const r = c.room;
+  if (!r || !c.code || r.tour || r.seats !== 2) return false;
+  const others = r.members.filter((p) => p !== c && !p.socket.destroyed);
+  if (!others.length) return false;
+  r.members = r.members.filter((p) => p !== c);
+  const e = { room: r, peer: c.peer, name: c.name || "", code: c.code, until: Date.now() + AWAY_MS };
+  e.timer = setTimeout(() => finishAway(e.code), AWAY_MS);
+  awayIdx.set(c.code, e);
+  r.away = r.away || {};
+  r.away[c.code] = e;
+  c.room = null; c.peer = 0;
+  for (const p of others) sendJ(p, { t: "peer_away", peer: e.peer, name: e.name, secs: Math.round(AWAY_MS / 1000) });
+  console.log("caiu na partida: " + c.code + " (vaga guardada)");
+  return true;
+}
+// não voltou (ou desistiu): sai da partida de vez, igual a antes
+function finishAway(code) {
+  const e = awayIdx.get(code);
+  if (!e) return;
+  awayIdx.delete(code);
+  clearTimeout(e.timer);
+  if (e.room.away) delete e.room.away[code];
+  leaveRoom({ room: e.room, peer: e.peer, name: e.name, code, party: null, socket: { destroyed: true } });
+}
+function clearAway(r) {
+  if (!r || !r.away) return;
+  for (const code of Object.keys(r.away)) {
+    const e = awayIdx.get(code);
+    if (e && e.room === r) { clearTimeout(e.timer); awayIdx.delete(code); }
+  }
+  r.away = {};
+}
+function rejoinMsg(c, m) {
+  const e = awayIdx.get(c.code);
+  if (!e || !e.room.members.length) {
+    if (e) finishAway(c.code);
+    return sendJ(c, { t: "rejoin_fail" });
+  }
+  if (m.no) return finishAway(c.code);
+  awayIdx.delete(c.code);
+  clearTimeout(e.timer);
+  const r = e.room;
+  delete r.away[c.code];
+  if (c.room && c.room !== r) leaveRoom(c);
+  unqueue(c);
+  c.room = r; c.peer = e.peer; c.status = "jogando";
+  r.members.push(c);
+  const players = (r.players || []).slice();
+  const opp = r.members.find((o) => o !== c) || c;
+  sendJ(c, { t: "match", rejoin: true, role: c.peer === 1 ? "host" : "guest", peer: c.peer, game: r.game, seats: r.seats, players, opp: { name: opp.name, code: opp.code }, stake: r.stake, owner: r.owner, rule: r.rule });
+  for (const p of r.members) if (p !== c) sendJ(p, { t: "peer_back", peer: c.peer, name: c.name || "" });
+  console.log("voltou para a partida: " + c.code);
+}
+
 function leaveRoom(c) {
   const r = c.room;
   if (!r) return;
@@ -1415,6 +1484,7 @@ function leaveRoom(c) {
       if (!p.socket.destroyed) sendJ(p, { t: "peer_left", peer: left, end: true, name: c.name || "", host: wasHost });
     }
     r.members = [];
+    clearAway(r);
   }
   // quem estava num lobby volta para ele
   for (const p of parties) if (p.members.length) sendLobby(p, "Partida encerrada. Vocês voltaram ao lobby!");
@@ -1450,7 +1520,7 @@ function drop(c) {
   c.dropped = true;
   unqueue(c);
   leaveParty(c);
-  leaveRoom(c);
+  if (!goAway(c)) leaveRoom(c);
   if (c.code) tradeDrop(c);
   if (c.code && clients.get(c.code) === c) remember(c);
   if (c.code && clients.get(c.code) === c) clients.delete(c.code);

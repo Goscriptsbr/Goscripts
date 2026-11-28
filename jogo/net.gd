@@ -31,6 +31,13 @@ var retry_t := 0.0
 var retry_wait := 3.0
 var server_ok := false
 var relay: MultiplayerPeerExtension
+# queda no meio da partida: a vaga fica guardada no servidor por 1 minuto
+var away_mode := false      # EU caí e estou tentando voltar
+var away_t := 0.0
+var swap_until := 0
+var swapping := false       # trocando o "cabo" do multiplayer (ignora avisos de desconexão do antigo)
+var need_state_peer := 0    # o outro voltou e pediu o estado da partida (mando quando as bolas pararem)
+var rejoin_offer := {}
 var pending_queue := ""
 var queued := false
 var world_t := 0.0
@@ -546,7 +553,12 @@ func _world_poll(delta: float) -> void:
 			retry_t = retry_wait
 		server_ok = false
 		queued = false
-		if relay != null:
+		if relay != null and active and room_seats == 2 and game.net_match_live():
+			# caiu no meio da partida: não acaba, tenta voltar (o servidor guarda a vaga)
+			away_mode = true
+			away_t = 0.0
+			game.net_self_away(true)
+		elif relay != null:
 			relay.lost()
 			relay = null
 			if active:
@@ -565,6 +577,8 @@ func _world_msg(m: Dictionary) -> void:
 	match str(m.get("t", "")):
 		"welcome":
 			server_ok = true
+			if away_mode:
+				world_send({"t": "rejoin"})
 			coins_sent = int(game.save.coins)
 			look_sent = game.my_felt_tag() + "|" + game.my_wfx()
 			send_score()
@@ -589,6 +603,9 @@ func _world_msg(m: Dictionary) -> void:
 			if peer != null:
 				peer.close()
 				peer = null
+			var rej := bool(m.get("rejoin", false))
+			var was_live: bool = rej and away_mode
+			swapping = true
 			relay = RelayPeer.new()
 			var pl: Array = m.get("players", [])
 			var ids := []
@@ -607,13 +624,57 @@ func _world_msg(m: Dictionary) -> void:
 			# aposta: as moedas saem agora; quem sair no meio perde, quem ganhar leva a mesa
 			game.net_owner = int(m.get("owner", -1))
 			game.net_rule = str(m.get("rule", "classic"))
+			if rej:
+				# voltando para a partida: a aposta já tinha saído antes, não cobra de novo
+				if not was_live:
+					game.bet_cur = int(m.get("stake", 0))
+					game.bet_online = true
+					game.match_stake = game.bet_cur
+				joined = true
+				multiplayer.multiplayer_peer = relay
+				relay.announce()
+				swapping = false
+				away_mode = false
+				rejoin_offer = {}
+				game.net_rejoined(was_live)
+				return
 			game.bet_begin(int(m.get("stake", 0)), true)
 			game.match_stake = game.bet_cur
 			multiplayer.multiplayer_peer = relay
+			swapping = false
 			_status("Oponente encontrado: %s! Conectando..." % game.net_peer_name)
 			relay.announce()
 			if room_seats == 4:
 				game.net_start4(is_host, room_players, my_peer)
+		"can_rejoin":
+			if away_mode:
+				world_send({"t": "rejoin"})
+			else:
+				rejoin_offer = m
+				game.net_offer_rejoin(m)
+		"rejoin_fail":
+			rejoin_offer = {}
+			if away_mode:
+				away_mode = false
+				_drop_relay()
+				game.net_self_away(false)
+				game.net_lost_self()
+		"peer_away":
+			game.net_opp_away(str(m.get("name", "")), int(m.get("secs", 60)))
+		"peer_back":
+			if relay != null:
+				# troca o "cabo" por um novo: a Godot zera o que lembrava do outro celular (ele voltou do zero)
+				swap_until = Time.get_ticks_msec() + 1500
+				swapping = true
+				var ids := []
+				for p in room_players:
+					ids.append(int(p.peer))
+				relay = RelayPeer.new()
+				relay.setup(ws, my_peer, ids)
+				multiplayer.multiplayer_peer = relay
+				relay.announce()
+				swapping = false
+			game.net_opp_back(str(m.get("name", "")))
 		"waiting":
 			if game.ui != null:
 				game.ui.online_wait(int(m.get("have", 1)), int(m.get("need", 4)), int(m.get("left", -1)))
@@ -755,6 +816,7 @@ func _world_msg(m: Dictionary) -> void:
 func _process(delta: float) -> void:
 	_world_poll(delta)
 	_glink_tick(delta)
+	away_tick(delta)
 	if not searching or disc == null:
 		return
 	beacon_t += delta
@@ -777,6 +839,54 @@ func _process(delta: float) -> void:
 		elif parts[2] == "H" and not active:
 			if start_join(ip, true):
 				_status("Oponente encontrado! Conectando...")
+
+
+func _drop_relay() -> void:
+	swapping = true
+	relay = null
+	multiplayer.multiplayer_peer = null
+	swapping = false
+	active = false
+	joined = false
+
+
+func rejoin_answer(yes: bool) -> void:
+	if yes:
+		world_send({"t": "rejoin"})
+	else:
+		world_send({"t": "rejoin", "no": true})
+	rejoin_offer = {}
+
+
+func away_tick(delta: float) -> void:
+	if away_mode:
+		away_t += delta
+		if away_t > 75.0:
+			# passou do tempo que o servidor guarda a vaga
+			away_mode = false
+			_drop_relay()
+			game.net_self_away(false)
+			game.net_lost_self()
+	if need_state_peer > 0 and relay != null and game.net_can_send_state():
+		var p := need_state_peer
+		need_state_peer = 0
+		r_resync.rpc_id(p, game.net_full_snapshot())
+
+
+# quem voltou pede o estado da partida para quem ficou (quem ficou tem a partida certinha)
+func ask_state() -> void:
+	var other := 2 if my_peer == 1 else 1
+	r_need_state.rpc_id(other)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func r_need_state() -> void:
+	need_state_peer = multiplayer.get_remote_sender_id()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func r_resync(snap: Dictionary) -> void:
+	game.net_resync(snap)
 
 
 func close() -> void:
@@ -804,6 +914,8 @@ func _on_peer_connected(_id: int) -> void:
 
 
 func _on_peer_gone(_id: int) -> void:
+	if swapping or away_mode or Time.get_ticks_msec() < swap_until:
+		return
 	if room_seats == 4 and relay != null:
 		return
 	if is_host and active:
@@ -812,6 +924,8 @@ func _on_peer_gone(_id: int) -> void:
 
 
 func _on_connected() -> void:
+	if joined and game.net_match_live():
+		return
 	stop_search()
 	_status("Conectado! Aguardando o anfitrião iniciar...")
 	r_hello.rpc_id(1, {"cue": str(game.save.cue), "name": game.my_name(), "game": game.net_game})
@@ -826,6 +940,8 @@ func _on_failed() -> void:
 
 
 func _on_server_gone() -> void:
+	if swapping or away_mode or Time.get_ticks_msec() < swap_until:
+		return
 	close()
 	game.net_lost()
 

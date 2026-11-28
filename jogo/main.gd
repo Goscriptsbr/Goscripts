@@ -221,6 +221,9 @@ var felt_override := ""
 var net_peer_cue := "classico"
 var launch_pre := {}
 var net_peer_name := "Adversário"
+var self_away := false        # minha internet caiu no meio da partida (tentando voltar)
+var opp_away_t := 0.0         # o adversário caiu: segundos que faltam da vaga guardada dele
+var opp_away_name := ""
 var net_game := "sinuca"
 var net_team := false            # online 2x2
 var net4 := false                # partida online de sinuca com 4 jogadores
@@ -239,6 +242,8 @@ var net_pending: Dictionary = {}
 var net_aim_t := 0.0
 var net_auto := false
 var net_auto_t := 0.0
+var drop_test_t := 0.0
+var drop_done := false
 var net_dbg_t := 0.0
 var rm_t := 0.0
 var rm_n := 0
@@ -1608,6 +1613,8 @@ func start_game(m: Mode, d: int = 1, names: Array = []) -> void:
 
 
 func go_menu() -> void:
+	self_away = false
+	opp_away_t = 0.0
 	if bet_cur > 0 and st != St.OVER and st != St.MENU and (mode == Mode.AI or mode == Mode.ONLINE):
 		ui.say("Você saiu da partida e perdeu a aposta de %d moedas." % bet_cur)
 		bet_cur = 0
@@ -1859,7 +1866,8 @@ func phys_step() -> void:
 func timer_active() -> bool:
 	# no online o relógio corre também na vez da IA (se ela empacar, a vez passa)
 	if mode == Mode.ONLINE:
-		return st == St.AIM
+		# alguém caiu e pode voltar: o relógio espera
+		return st == St.AIM and opp_away_t <= 0.0 and not self_away
 	return st == St.AIM and not paused and mode != Mode.TRAIN and not cur_ai()
 
 
@@ -3037,6 +3045,154 @@ func net_remote_aim(d: Dictionary) -> void:
 	net_tgt = d
 
 
+# ---------------------------------------------------------------- queda e volta para a partida
+func _truco_net():
+	var tn = ui.truco_node if ui != null else null
+	if tn != null and is_instance_valid(tn) and tn.netmode != "":
+		return tn
+	return null
+
+
+func net_match_live() -> bool:
+	var tn = _truco_net()
+	if tn != null:
+		return tn.phase != "over"
+	return mode == Mode.ONLINE and st != St.MENU and st != St.OVER
+
+
+func net_self_away(on: bool) -> void:
+	self_away = on
+	if on and _truco_net() != null:
+		ui.say("Sua internet caiu. Tentando voltar para a partida...", 5.0)
+
+
+func net_opp_away(nm: String, secs: int) -> void:
+	opp_away_name = nm if nm != "" else net_peer_name
+	opp_away_t = float(secs)
+	if _truco_net() != null:
+		ui.say("%s caiu. Esperando voltar (até %ds)..." % [opp_away_name, secs], 5.0)
+
+
+func net_opp_back(nm: String) -> void:
+	opp_away_t = 0.0
+	var who := nm if nm != "" else opp_away_name
+	if _truco_net() != null:
+		ui.say("%s voltou para a partida!" % who, 3.0)
+	else:
+		say("%s voltou para a partida!" % who, 2.5)
+
+
+# app aberto de novo depois de cair: pergunta se quer voltar
+func net_offer_rejoin(m: Dictionary) -> void:
+	if splash_node != null and is_instance_valid(splash_node):
+		get_tree().create_timer(0.6).timeout.connect(net_offer_rejoin.bind(m))
+		return
+	var g := str(m.get("game", "sinuca"))
+	if g.begins_with("truco") and str(m.get("role", "")) == "host":
+		# a mesa de truco ficava no seu celular e se perdeu ao fechar o app: não tem como continuar
+		net.rejoin_answer(false)
+		return
+	if net.rejoin_offer.is_empty():
+		return
+	if net_auto:
+		print("TEST rejoin offer ", m)
+		net.rejoin_answer(true)
+		return
+	var secs := int(m.get("secs", 60))
+	var nm := str(m.get("name", ""))
+	ui.close_modal()
+	ui.confirm("VOLTAR PARA A PARTIDA?", "Sua conexão caiu no meio de uma partida de %s%s.\nSua vaga fica guardada por mais %d segundos." % ["TRUCO" if g.begins_with("truco") else "SINUCA", (" contra " + nm) if nm != "" else "", secs], "VOLTAR", func():
+		ui.close_modal()
+		net.rejoin_answer(true), "SAIR (perde a partida)", func():
+		ui.close_modal()
+		net.rejoin_answer(false))
+
+
+func net_rejoined(was_live: bool) -> void:
+	self_away = false
+	opp_away_t = 0.0
+	var tn = _truco_net()
+	if net_game == "truco":
+		if tn == null and not net.is_host:
+			ui.open_truco_net("guest", {})  # a mesa chega em instantes (o anfitrião manda sozinho)
+		ui.say("Você voltou para a partida!", 3.0)
+		return
+	# sinuca: quem ficou manda a partida do jeito que está
+	net.ask_state()
+	if was_live:
+		say("Conexão de volta!", 2.0)
+
+
+func net_can_send_state() -> bool:
+	if _truco_net() != null:
+		return false
+	if mode != Mode.ONLINE or st == St.MENU or st == St.STRIKE:
+		return false
+	if st == St.ROLL:
+		# convidado esperando o resultado de um anfitrião que caiu: se as bolas já pararam, pode mandar
+		for b in balls:
+			if b.on and (b.vel as Vector2).length_squared() > 1.0:
+				return false
+		return not net.is_host
+	return true
+
+
+func net_full_snapshot() -> Dictionary:
+	var sn := net_snapshot()
+	if net_auto:
+		print("TEST send state seat=", net_seat, " sum=", net_checksum())
+	sn["names"] = players
+	sn["cues"] = cue_ids
+	sn["felt"] = felt_override
+	return sn
+
+
+func net_resync(sn: Dictionary) -> void:
+	if net_auto:
+		print("TEST resync host=", net.is_host, " live=", mode == Mode.ONLINE and st != St.MENU)
+	if mode == Mode.ONLINE and st != St.MENU:
+		if st == St.ROLL or st == St.STRIKE:
+			net_pending = sn
+		else:
+			net_apply(sn)
+		if net_auto:
+			print("TEST resynced seat=", net_seat, " sum=", net_checksum())
+		return
+	if net.is_host:
+		# o anfitrião fechou o app: monta a partida de novo com o que o outro tinha
+		net_seat = 0
+		ui.close_modal()
+		ui.show_screen("")
+		felt_override = str(sn.get("felt", ""))
+		apply_felt()
+		var nm: Array = sn.get("names", [my_name(), net_peer_name])
+		start_game(Mode.ONLINE, 1, nm)
+		var cs: Array = sn.get("cues", [])
+		if cs.size() == 2:
+			cue_ids = [cue_by_id(str(cs[0])).id, cue_by_id(str(cs[1])).id]
+		net_apply(sn)
+	else:
+		ui.close_modal()
+		net_client_start(sn)
+	say("Você voltou para a partida!", 2.5)
+	if net_auto:
+		print("TEST resynced seat=", net_seat, " sum=", net_checksum(), " names=", players)
+
+
+# minha conexão caiu e não deu para voltar a tempo: a partida acabou (conta como derrota)
+func net_lost_self() -> void:
+	var tn = _truco_net()
+	var msg := "Sua conexão caiu e não deu para voltar a tempo. A partida acabou."
+	var bt := ""
+	if bet_cur > 0:
+		bt = "\n" + bet_settle("lose")
+	if tn != null:
+		ui.close_truco()
+	elif mode == Mode.ONLINE and st != St.MENU:
+		go_menu()
+	ui.say(msg + bt, 5.0)
+
+
 func net_lost(why: String = "") -> void:
 	var tn = ui.truco_node if ui != null else null
 	if tn != null and is_instance_valid(tn) and tn.netmode != "":
@@ -3111,6 +3267,17 @@ func net_tick(delta: float) -> void:
 			net_dbg_t = 0.0
 			print("ST seat=", net_seat, " st=", st, " shooter=", shooter(), " bots=", bot_seats, " cue_on=", get_ball(0).on, " cue_vis=", cue_s.visible, " snaps=", net.snaps)
 		return
+	if net_auto and net_match_live():
+		# testes de queda: --dropat=S derruba a internet; --killat=S fecha o app
+		drop_test_t += delta
+		for a9 in OS.get_cmdline_user_args():
+			if a9.begins_with("--dropat=") and not drop_done and drop_test_t > float(a9.substr(9)):
+				drop_done = true
+				print("TEST drop seat=", net_seat, " sum=", net_checksum())
+				net.ws.close()
+			if a9.begins_with("--killat=") and drop_test_t > float(a9.substr(9)):
+				print("TEST kill seat=", net_seat, " sum=", net_checksum())
+				get_tree().quit()
 	if net_auto and net.snaps >= 8 and st == St.AIM:
 		net_auto_t += delta
 		if net_auto_t > 1.5:
@@ -3537,7 +3704,7 @@ func cur_pull() -> float:
 
 
 func human_turn() -> bool:
-	if mode == Mode.ONLINE and shooter() != net_seat:
+	if mode == Mode.ONLINE and (shooter() != net_seat or self_away):
 		return false
 	return st == St.AIM and not paused and not (mode != Mode.TRAIN and cur_ai())
 
@@ -3724,6 +3891,8 @@ func _process(delta: float) -> void:
 			acc -= DT
 	update_visuals(delta)
 	update_cue()
+	if opp_away_t > 0.0:
+		opp_away_t = maxf(0.0, opp_away_t - delta)
 	overlay.queue_redraw()
 	_fx_frame += 1
 	if edge_node != null:
@@ -4537,6 +4706,11 @@ func _draw_hud() -> void:
 			_turn_banner(vtxt, vsub, vcol, cx, al)
 	if msg_t > 0.0 and st != St.OVER:
 		hud_card(msg, cx, 104, msg_kind(msg), clampf(msg_t * 3.0, 0.0, 1.0))
+	if mode == Mode.ONLINE and st != St.OVER:
+		if self_away:
+			hud_card("Sua internet caiu. Voltando para a partida... (%ds)" % maxi(0, 60 - int(net.away_t)), cx, 300, "err", 1.0, 24)
+		elif opp_away_t > 0.0:
+			hud_card("%s caiu da conexão. Esperando voltar... %ds" % [opp_away_name, int(ceil(opp_away_t))], cx, 300, "warn", 1.0, 24)
 	if mode == Mode.ONLINE and net_wait_t > 3.0 and st == St.ROLL:
 		# a tacada já parou aqui, mas o resultado vem do anfitrião: deixa claro que é a conexão dele
 		var hn: String = str(seat_names[0]) if net4 and seat_names.size() > 0 else str(players[0])
