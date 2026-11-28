@@ -32,6 +32,16 @@ const WFX := [
 	{"id": "wf_estrelas", "wfx": "estrelas", "name": "Estrelas", "price": 900, "tag": "Brilhos piscando por toda a tela"},
 	{"id": "wf_moedas", "wfx": "moedas", "name": "Chuva de Moedas", "price": 1100, "tag": "Moedas de ouro caindo"},
 	{"id": "wf_raios", "wfx": "raios", "name": "Tempestade", "price": 1300, "tag": "Raios e clarões na tela"},
+	{"id": "wf_bolhas", "wfx": "bolhas", "name": "Bolhas de Sabão", "price": 1000, "tag": "Bolhas furta-cor subindo"},
+	{"id": "wf_petalas", "wfx": "petalas", "name": "Pétalas de Cerejeira", "price": 1200, "tag": "Pétalas cor-de-rosa dançando no vento"},
+	{"id": "wf_cartas", "wfx": "cartas", "name": "Chuva de Cartas", "price": 1400, "tag": "Cartas de truco girando e caindo"},
+	{"id": "wf_bolas", "wfx": "bolas", "name": "Chuva de Bolas", "price": 1600, "tag": "Bolas de sinuca quicando na tela"},
+	{"id": "wf_cadentes", "wfx": "cadentes", "name": "Estrelas Cadentes", "price": 1800, "tag": "Estrelas riscando o céu"},
+	{"id": "wf_neon", "wfx": "neon", "name": "Pulso Neon", "price": 2000, "tag": "Ondas de neon saindo do centro"},
+	{"id": "wf_aurora", "wfx": "aurora", "name": "Aurora Boreal", "price": 2400, "tag": "Cortinas de luz no céu"},
+	{"id": "wf_diamantes", "wfx": "diamantes", "name": "Explosão de Diamantes", "price": 2800, "tag": "Diamantes estourando e brilhando"},
+	{"id": "wf_dragao", "wfx": "dragao", "name": "Dragão de Fogo", "price": 3500, "tag": "Um dragão de fogo cruza a tela"},
+	{"id": "wf_trofeu", "wfx": "trofeu", "name": "Troféu de Campeão", "price": 4000, "tag": "Troféu dourado com raios de luz"},
 ]
 # pacotes surpresa
 const PACKS := [

@@ -78,9 +78,19 @@
 "tigre": 650,
 "vermelha": 1500,
 "vinho": 250,
+"wf_aurora": 2400,
+"wf_bolas": 1600,
+"wf_bolhas": 1000,
+"wf_cadentes": 1800,
+"wf_cartas": 1400,
 "wf_coracoes": 700,
+"wf_diamantes": 2800,
+"wf_dragao": 3500,
 "wf_estrelas": 900,
 "wf_fogos": 900,
 "wf_moedas": 1100,
-"wf_raios": 1300
+"wf_neon": 2000,
+"wf_petalas": 1200,
+"wf_raios": 1300,
+"wf_trofeu": 4000
 }

@@ -6197,6 +6197,7 @@ func _wfx_preview(pv: Control, kind: String) -> void:
 	var tw := dc.create_tween().set_loops()
 	tw.tween_callback(func():
 		st.t = float(st.t) + 0.033
+		VF.t_global = float(st.t)
 		VF.spawn(st.ps, Vector2(184, 150), kind, 0.033 * 0.35, rng)
 		VF.step(st.ps, 0.033, kind)
 		dc.queue_redraw()).set_delay(0.033)
