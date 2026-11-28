@@ -2344,6 +2344,8 @@ func _notification(what: int) -> void:
 		on_back()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		# saiu do app (botão home, ligação, notificação): pausa e guarda a partida
+		if what == NOTIFICATION_APPLICATION_PAUSED and net != null and net.server_ok:
+			net.world_send({"t": "bg", "on": true})  # jogo minimizado: convites e mensagens viram notificação
 		if in_match() and not bot:
 			save_match()
 			if mode != Mode.ONLINE and not paused:
@@ -2354,6 +2356,8 @@ func _notification(what: int) -> void:
 		if in_match():
 			save_match()
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if what == NOTIFICATION_APPLICATION_RESUMED and net != null and net.server_ok:
+			net.world_send({"t": "bg", "on": false})
 		# voltou para o app: reconecta logo ao servidor se a conexão caiu
 		if net != null and net.keep_online:
 			net.retry_wait = 0.5

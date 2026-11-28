@@ -25,6 +25,11 @@ import com.google.android.play.core.appupdate.AppUpdateOptions;
 import com.google.android.play.core.install.model.AppUpdateType;
 import com.google.android.play.core.install.model.UpdateAvailability;
 import android.content.Intent;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import com.google.firebase.messaging.FirebaseMessaging;
 import android.net.Uri;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
@@ -50,6 +55,7 @@ public class SinucouGoogle extends GodotPlugin {
         s.add(new SignalInfo("google_ok", String.class, String.class));
         s.add(new SignalInfo("google_fail", String.class, String.class));
         s.add(new SignalInfo("update_info", Integer.class, Integer.class));
+        s.add(new SignalInfo("push_token", String.class));
         return s;
     }
 
@@ -76,6 +82,30 @@ public class SinucouGoogle extends GodotPlugin {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    // ---------------- notificações (Firebase Cloud Messaging)
+    // cria o canal "Convites e mensagens", pede a permissão (Android 13+) e devolve o token deste celular
+    @UsedByGodot
+    public void pushInit() {
+        final Activity act = getActivity();
+        if (act == null) return;
+        act.runOnUiThread(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    NotificationManager nm = (NotificationManager) act.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+                    NotificationChannel ch = new NotificationChannel("sinucou", "Convites e mensagens", NotificationManager.IMPORTANCE_HIGH);
+                    ch.setDescription("Convites para jogar, mensagens e presentes dos amigos");
+                    nm.createNotificationChannel(ch);
+                }
+                if (Build.VERSION.SDK_INT >= 33 && act.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                    act.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7201);
+                }
+                FirebaseMessaging.getInstance().getToken().addOnSuccessListener(t -> {
+                    if (t != null) emitSignal("push_token", t);
+                });
+            } catch (Throwable e) { /* sem Firebase: segue sem notificação */ }
+        });
     }
 
     // ---------------- atualização pela Play Store (In-App Updates)

@@ -347,6 +347,7 @@ function giftMsg(c, m) {
     const keys = Object.keys(pl.gin);
     if (keys.length > 60) delete pl.gin[keys[0]];
     const cl = clients.get(to);
+    if (!cl || cl.bg) pushTo(to, "gift", (c.name || "Um amigo") + " te mandou um presente! 🎁", "Abra o Sinucou para abrir o pacote.", c.code);
     if (cl) sendJ(cl, Object.assign({ t: "gift" }, gift));
     else {
       const box = mailbox.get(to) || [];
@@ -599,6 +600,78 @@ function saveSoon() {
     fs.writeFile(DATA_FILE + ".tmp", d, (err) => { if (!err) fs.rename(DATA_FILE + ".tmp", DATA_FILE, () => {}); });
   }, 3000);
 }
+// ------------------------------------------------------------ notificações no celular (Firebase Cloud Messaging)
+// A chave do servidor fica num "Secret File" do Render (/etc/secrets/fcm.json) ou na variável FCM_SA.
+// Só manda notificação para quem está com o jogo fechado ou minimizado (com o jogo aberto, o aviso aparece no jogo).
+let FCM_SA = null;
+try {
+  const raw = process.env.FCM_SA || (fs.existsSync("/etc/secrets/fcm.json") ? fs.readFileSync("/etc/secrets/fcm.json", "utf8") : "");
+  if (raw) FCM_SA = JSON.parse(raw);
+  if (FCM_SA) console.log("notificações: ligadas (" + FCM_SA.project_id + ")");
+} catch (e) { console.log("notificações: chave inválida", e.message); FCM_SA = null; }
+let fcmTok = "", fcmExp = 0, fcmWait = [];
+function b64u(b) { return Buffer.from(b).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_"); }
+function fcmAccess(cb) {
+  if (fcmTok && Date.now() < fcmExp - 60000) return cb(fcmTok);
+  fcmWait.push(cb);
+  if (fcmWait.length > 1) return;
+  const done = (t) => { const w = fcmWait; fcmWait = []; for (const f of w) f(t); };
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const h = b64u(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+    const p = b64u(JSON.stringify({ iss: FCM_SA.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
+    const sig = crypto.createSign("RSA-SHA256").update(h + "." + p).sign(FCM_SA.private_key);
+    const body = "grant_type=" + encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer") + "&assertion=" + h + "." + p + "." + b64u(sig);
+    const rq = https.request({ host: "oauth2.googleapis.com", path: "/token", method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "Content-Length": Buffer.byteLength(body) } }, (r) => {
+      let b = ""; r.setEncoding("utf8");
+      r.on("data", (d) => { b += d; });
+      r.on("end", () => {
+        try { const j = JSON.parse(b); if (j.access_token) { fcmTok = j.access_token; fcmExp = Date.now() + (j.expires_in || 3600) * 1000; return done(fcmTok); } console.log("fcm token:", b.slice(0, 200)); } catch (e) {}
+        done("");
+      });
+    });
+    rq.on("error", () => done(""));
+    rq.end(body);
+  } catch (e) { console.log("fcm jwt:", e.message); done(""); }
+}
+// confere a chave logo ao ligar (aparece no log do Render)
+if (FCM_SA) setTimeout(() => fcmAccess((t) => console.log(t ? "notificações: chave do Firebase OK" : "notificações: a chave do Firebase NÃO funcionou")), 3000);
+const pushRate = new Map(); // code|tipo -> último envio
+function pushTo(code, kind, title, text, from, data) {
+  if (!FCM_SA) return false;
+  const pl = players.get(code);
+  if (!pl || !pl.push) return false;
+  if (from && Array.isArray(pl.blk) && pl.blk.includes(from)) return false;
+  const c = clients.get(code);
+  if (c && !c.bg) return false; // jogo aberto: o aviso aparece dentro do jogo
+  const rk = code + "|" + kind + "|" + (from || "");
+  const now = Date.now();
+  if (now - (pushRate.get(rk) || 0) < 20000) return false;
+  pushRate.set(rk, now);
+  if (pushRate.size > 20000) pushRate.clear();
+  const token = pl.push;
+  fcmAccess((at) => {
+    if (!at) return;
+    const msg = { message: { token, notification: { title: String(title).slice(0, 80), body: String(text).slice(0, 160) },
+      android: { priority: "HIGH", notification: { channel_id: "sinucou", sound: "default", tag: kind + (from || "") } },
+      data: Object.assign({ kind, from: from || "" }, data || {}) } };
+    const body = JSON.stringify(msg);
+    const rq = https.request({ host: "fcm.googleapis.com", path: "/v1/projects/" + FCM_SA.project_id + "/messages:send", method: "POST", headers: { Authorization: "Bearer " + at, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } }, (r) => {
+      let b = ""; r.setEncoding("utf8");
+      r.on("data", (d) => { b += d; });
+      r.on("end", () => {
+        if (r.statusCode === 404 || /UNREGISTERED|INVALID_ARGUMENT/.test(b)) { if (pl.push === token) { delete pl.push; saveSoon(); } }
+        else if (r.statusCode !== 200) console.log("fcm envio " + r.statusCode + ": " + b.slice(0, 160));
+      });
+    });
+    rq.on("error", () => {});
+    rq.end(body);
+  });
+  return true;
+}
+// convite para quem estava offline: chega quando ele abrir o jogo (até 3 minutos)
+const pendingInv = new Map(); // code -> { from, msg, at }
+
 function remember(c) {
   if (!c.code) return;
   const old = players.get(c.code) || {};
@@ -720,7 +793,14 @@ function onMsg(c, op, payload) {
       if (c.modded) cheatFlag(code, c.name, "APK modificado (assinatura " + c.sig.slice(0, 14) + "...)");
       clients.set(code, c);
       remember(c);
+      { const pl = players.get(code); if (pl) pl.blk = [...c.blocks].slice(0, 300); }
       sendJ(c, { t: "welcome", code, online: clients.size, app: appVersion() });
+      const pi = pendingInv.get(code);
+      if (pi) {
+        pendingInv.delete(code);
+        const inv = clients.get(pi.from);
+        if (Date.now() - pi.at < 180000 && inv && !inv.room) sendJ(c, pi.msg);
+      }
       const aw = awayIdx.get(code);
       if (aw && aw.room.members.length) {
         const opp = aw.room.members[0];
@@ -1077,6 +1157,8 @@ function onMsg(c, op, payload) {
         saveSoon();
         mailbox.set(to, box);
       }
+      if (kind === "req" && (!f || f.bg)) pushTo(to, "req", c.name + " quer ser seu amigo!", "Abra o Sinucou para aceitar o pedido de amizade.", c.code);
+      if (kind === "acc" && (!f || f.bg)) pushTo(to, "acc", c.name + " aceitou sua amizade!", "Agora vocês podem se convidar para jogar.", c.code);
       sendJ(c, { t: "fsent", kind, to: String(m.to || "").toUpperCase(), delivered: !!(f && f !== c) });
       break;
     }
@@ -1098,17 +1180,31 @@ function onMsg(c, op, payload) {
         mailbox.set(to, box);
         saveSoon();
       }
+      if (!f || f.bg) pushTo(to, "pm", "Mensagem de " + c.name, txt, c.code);
       sendJ(c, { t: "pm_ok", to, delivered: !!f, ts: now });
       break;
     }
     case "invite": {
       const f = clients.get(String(m.code || "").toUpperCase());
+      const ito = String(m.code || "").toUpperCase();
+      const igame = m.lobby && c.party ? c.party.game : (m.game === "truco" ? "truco" : "sinuca");
+      const ititle = c.name + " te chamou para jogar " + (igame.startsWith("truco") ? "TRUCO" : "SINUCA") + "!";
+      if (!f && c.code && ito !== c.code && players.has(ito)) {
+        // está com o jogo fechado: manda notificação e guarda o convite para quando ele abrir
+        const ist0 = m.lobby ? 0 : stakeOf(m.stake);
+        const imsg = { t: "invited", from: c.code, name: c.name, game: igame, lobby: !!m.lobby, stake: m.lobby && c.party ? stakeOf(c.party.stake) : ist0, tour: !!(m.lobby && c.party && c.party.tour), rule: ruleOf(c.rule) };
+        if (pushTo(ito, "inv", ititle, "Toque para abrir o Sinucou e entrar na partida.", c.code)) {
+          pendingInv.set(ito, { from: c.code, msg: imsg, at: Date.now() });
+          return sendJ(c, { t: "invite_ok", name: (players.get(ito) || {}).name || ito, lobby: !!m.lobby, push: true });
+        }
+      }
       if (!f || f === c || blockedBy(f, c.code)) return sendJ(c, { t: "invite_fail", msg: "Amigo offline" });
       if (f.room) return sendJ(c, { t: "invite_fail", msg: "Amigo está jogando" });
       if (m.lobby && c.party && c.party.members.length >= partyMax(c.party)) return sendJ(c, { t: "invite_fail", msg: "O lobby já está cheio" });
       const ist = m.lobby ? 0 : stakeOf(m.stake);
       if (ist && (c.coins || 0) < ist) return sendJ(c, { t: "invite_fail", msg: "Você não tem moedas para apostar " + ist + "." });
       sendJ(f, { t: "invited", from: c.code, name: c.name, game: m.lobby && c.party ? c.party.game : (m.game === "truco" ? "truco" : "sinuca"), lobby: !!m.lobby, stake: m.lobby && c.party ? stakeOf(c.party.stake) : ist, tour: !!(m.lobby && c.party && c.party.tour), rule: ruleOf(c.rule) });
+      if (f.bg) pushTo(f.code, "inv", ititle, "Toque para abrir o Sinucou e entrar na partida.", c.code);
       sendJ(c, { t: "invite_ok", name: f.name, lobby: !!m.lobby });
       break;
     }
@@ -1159,6 +1255,13 @@ function onMsg(c, op, payload) {
     }
     case "leave": leaveRoom(c); break;
     case "rejoin": rejoinMsg(c, m); break;
+    case "push_token": {
+      const tk = String(m.token || "").slice(0, 400);
+      const pl = c.code && players.get(c.code);
+      if (pl && tk.length > 20 && pl.push !== tk) { pl.push = tk; saveSoon(); }
+      break;
+    }
+    case "bg": c.bg = !!m.on; break;
     case "ping": sendJ(c, { t: "pong" }); break;
     case "block": { // bloquear / desbloquear alguém
       if (!c.code) return;

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configuração do Firebase (o mesmo que o google-services.json geraria). Projeto: Sinucou -->
+<resources>
+    <string name="google_app_id" translatable="false">1:555286434372:android:9d51239a49eae62f8f2211</string>
+    <string name="gcm_defaultSenderId" translatable="false">555286434372</string>
+    <string name="google_api_key" translatable="false">AIzaSyAO3Sr-NZdMQplJpYFW17mg7Rt5aacSel8</string>
+    <string name="google_crash_reporting_api_key" translatable="false">AIzaSyAO3Sr-NZdMQplJpYFW17mg7Rt5aacSel8</string>
+    <string name="project_id" translatable="false">savvy-surge-515514-f1</string>
+    <string name="google_storage_bucket" translatable="false">savvy-surge-515514-f1.firebasestorage.app</string>
+    <color name="sinucou_notif">#F4C542</color>
+</resources>

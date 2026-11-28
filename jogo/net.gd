@@ -326,6 +326,26 @@ func store_update_check() -> void:
 	sg.call("checkUpdate")
 
 
+# notificações no celular (só na versão da Play Store, que tem o Firebase): pede a permissão
+# e manda o "endereço" deste celular para o servidor avisar de convites, mensagens e presentes
+var _push_asked := false
+var push_token := ""
+func push_setup() -> void:
+	if _push_asked or not Engine.has_singleton("SinucouGoogle"):
+		return
+	_push_asked = true
+	var sg = Engine.get_singleton("SinucouGoogle")
+	if not sg.is_connected("push_token", _on_push_token):
+		sg.connect("push_token", _on_push_token, CONNECT_DEFERRED)
+	sg.call("pushInit")
+
+
+func _on_push_token(t: String) -> void:
+	push_token = t
+	if server_ok:
+		world_send({"t": "push_token", "token": t})
+
+
 func _on_update_info(vc: int, status: int) -> void:
 	var sg = Engine.get_singleton("SinucouGoogle")
 	if status == 2:
@@ -577,6 +597,8 @@ func _world_msg(m: Dictionary) -> void:
 	match str(m.get("t", "")):
 		"welcome":
 			server_ok = true
+			if push_token != "":
+				world_send({"t": "push_token", "token": push_token})
 			if away_mode:
 				world_send({"t": "rejoin"})
 			coins_sent = int(game.save.coins)
@@ -717,7 +739,9 @@ func _world_msg(m: Dictionary) -> void:
 				game.ui.show_invite(str(m.get("from", "")), str(m.get("name", "")), str(m.get("game", "sinuca")), bool(m.get("lobby", false)), int(m.get("stake", 0)), bool(m.get("tour", false)), str(m.get("rule", "classic")))
 		"invite_ok":
 			if game.ui != null:
-				if bool(m.get("lobby", false)):
+				if bool(m.get("push", false)):
+					game.ui.say("%s está com o jogo fechado: mandamos uma notificação no celular dele! Se ele abrir em até 3 min, recebe seu convite." % str(m.get("name", "")), 5.0)
+				elif bool(m.get("lobby", false)):
 					game.ui.say("Convite enviado para %s! Quando aceitar, ele entra no seu lobby." % str(m.get("name", "")))
 				else:
 					game.ui.say("Convite enviado para %s! Esperando aceitar..." % str(m.get("name", "")))
