@@ -35,11 +35,11 @@ const WFX := [
 ]
 # pacotes surpresa
 const PACKS := [
-	{"id": "pk_bronze", "name": "Pacote Bronze", "price": 400, "grana": 0, "tier": 0, "tag": "Moedas ou um item comum", "col": Color("c27c3a")},
-	{"id": "pk_prata", "name": "Pacote Prata", "price": 1200, "grana": 0, "tier": 1, "tag": "Boa chance de item raro", "col": Color("c9d3dd")},
-	{"id": "pk_ouro", "name": "Pacote Ouro", "price": 0, "grana": 25, "tier": 2, "tag": "Item garantido, dos melhores", "col": Color("ffd34a")},
+	{"id": "pk_bronze", "name": "Pacote Bronze", "price": 400, "grana": 0, "tier": 0, "tag": "Moedas ou um item simples", "col": Color("c27c3a")},
+	{"id": "pk_prata", "name": "Pacote Prata", "price": 1200, "grana": 0, "tier": 1, "tag": "Chance de item raro", "col": Color("c9d3dd")},
+	{"id": "pk_ouro", "name": "Pacote Ouro", "price": 0, "grana": 25, "tier": 2, "tag": "Item garantido (os melhores são raros)", "col": Color("ffd34a")},
 ]
-const APP_VERSION := 116  # sobe a cada APK novo (igual ao versao.json do servidor)
+const APP_VERSION := 117  # sobe a cada APK novo (igual ao versao.json do servidor)
 const DT := 1.0 / 240.0
 const MAXV := 1750.0
 const PAIR_FAR2 := (2.0 * R + 80.0) * (2.0 * R + 80.0)
@@ -73,6 +73,9 @@ const FELTS := [
 	{"id": "campeao", "name": "Campeão", "price": 0, "pass": 10, "light": Color("16323a"), "dark": Color("04090c"), "pat": 7, "accent": Color("37e0ff"), "accent2": Color("ffd34a"), "tag": "Exclusiva do Passe"},
 	{"id": "esmeralda", "name": "Esmeralda", "price": 0, "pass": 40, "light": Color("0f5a3c"), "dark": Color("03170f"), "pat": 7, "accent": Color("d4af37"), "accent2": Color("ffffff"), "tag": "Exclusiva do Passe"},
 	{"id": "ametista", "name": "Cristal Ametista", "price": 0, "pass": 70, "light": Color("8a63e0"), "dark": Color("2a1260"), "pat": 6, "accent": Color("f3e8ff"), "accent2": Color("ffd6ff"), "tag": "Exclusiva do Passe"},
+	{"id": "bordo_real", "name": "Bordô Real", "price": 0, "pass": 35, "light": Color("7a1830"), "dark": Color("2a0610"), "pat": 7, "accent": Color("d4af37"), "accent2": Color("fff2c0"), "tag": "Exclusiva do Passe"},
+	{"id": "petroleo", "name": "Azul Petróleo", "price": 0, "pass": 65, "light": Color("0f4a5a"), "dark": Color("03161c"), "pat": 7, "accent": Color("7fe3ff"), "accent2": Color("ffffff"), "tag": "Exclusiva do Passe"},
+	{"id": "realeza", "name": "Realeza Dourada", "price": 0, "pass": 95, "light": Color("3a0f5a"), "dark": Color("12031f"), "pat": 7, "accent": Color("ffd34a"), "accent2": Color("fff2a6"), "rail": "rb_ouro", "tag": "Exclusiva do Passe"},
 	{"id": "pordosol", "name": "Pôr do Sol", "price": 850, "light": Color("3a1a3c"), "dark": Color("140818"), "pat": 8, "accent": Color("ff8a3d"), "accent2": Color("7b2f7a"), "tag": "Céu laranja e sol na água"},
 	{"id": "oceano_m", "name": "Oceano Profundo", "price": 900, "light": Color("0d5f86"), "dark": Color("031a2e"), "pat": 9, "accent": Color("9ff6ff"), "accent2": Color("0a3f66"), "tag": "Luz dançando na água"},
 	{"id": "carbono_m", "name": "Fibra de Carbono", "price": 650, "light": Color("3a3f47"), "dark": Color("101216"), "pat": 10, "accent": Color("e63946"), "accent2": Color("ffffff"), "tag": "Trama de carbono e borda vermelha"},
@@ -103,6 +106,9 @@ const RAILS := [
 	{"id": "rb_gelo", "name": "Gelo Eterno", "price": 2500, "c1": Color("d8f3ff"), "c2": Color("5a9ccc"), "trim": Color("ffffff"), "mat": 1, "edge": "ice", "tag": "Brilho gelado na borda"},
 	{"id": "rb_neon", "name": "Neon Arco-Íris", "price": 2500, "c1": Color("1e1e2a"), "c2": Color("050508"), "trim": Color("ff4fd8"), "mat": 1, "edge": "rainbow", "tag": "Luzes coloridas correndo"},
 	{"id": "rb_raio", "name": "Elétrica", "price": 3000, "c1": Color("18223e"), "c2": Color("04060e"), "trim": Color("6fe3ff"), "mat": 3, "edge": "electric", "tag": "Raios estalando na borda"},
+	{"id": "rb_bronze", "name": "Bronze Antigo", "price": 0, "pass": 15, "c1": Color("c88a4a"), "c2": Color("5a3412"), "trim": Color("ffd9a0"), "mat": 2, "tag": "Exclusiva do Passe"},
+	{"id": "rb_esmeralda", "name": "Esmeralda e Ouro", "price": 0, "pass": 45, "c1": Color("1f7a4c"), "c2": Color("06301c"), "trim": Color("e3b341"), "mat": 1, "tag": "Exclusiva do Passe"},
+	{"id": "rb_platina", "name": "Platina", "price": 0, "pass": 75, "c1": Color("e6e9ee"), "c2": Color("7d8590"), "trim": Color("ffffff"), "mat": 2, "edge": "ice", "tag": "Exclusiva do Passe"},
 ]
 # aim = tamanho da projeção da mira | pow = força máxima | prec = precisão | spin = controle de efeito
 const CUES := [
@@ -118,6 +124,9 @@ const CUES := [
 	{"id": "lenda", "name": "Raio Dourado", "price": 0, "pass": 30, "shaft": Color("fbf1d0"), "butt": Color("1a1206"), "butt2": Color("ffcf3a"), "accent": Color("fff2a6"), "ring": Color("ffd34a"), "wrap": Color("120c04"), "pat": 5, "shine": 1, "aim": 4, "pow": 3, "prec": 3, "spin": 3, "fx": "storm"},
 	{"id": "cometa", "name": "Cometa", "price": 0, "pass": 50, "theme": 9, "glow": Color("5fb4ff"), "shaft": Color("eef4ff"), "butt": Color("0a1c3a"), "butt2": Color("3de0ff"), "accent": Color("ffffff"), "ring": Color("bfe9ff"), "wrap": Color("06101e"), "pat": 2, "shine": 1, "aim": 5, "pow": 4, "prec": 5, "spin": 5, "fx": "comet", "rare": "LENDÁRIO"},
 	{"id": "imperador", "name": "Imperador", "price": 0, "pass": 100, "theme": 10, "glow": Color("ffc93c"), "shaft": Color("fbf3dc"), "butt": Color("2a0a3a"), "butt2": Color("e3b341"), "accent": Color("fff2a6"), "ring": Color("ffd34a"), "wrap": Color("140620"), "pat": 5, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 5, "fx": "crown", "rare": "MÍTICO"},
+	{"id": "safira", "name": "Safira", "price": 0, "pass": 25, "shaft": Color("eef2fa"), "butt": Color("0b2a6e"), "butt2": Color("3d7bff"), "accent": Color("ffffff"), "ring": Color("c8d6ff"), "wrap": Color("061433"), "pat": 2, "aim": 3, "pow": 3, "prec": 4, "spin": 3, "fx": "ice"},
+	{"id": "fenix", "name": "Fênix", "price": 0, "pass": 55, "shaft": Color("f6e7c8"), "butt": Color("5a0a00"), "butt2": Color("ff7a1a"), "accent": Color("ffe08a"), "ring": Color("ffb347"), "wrap": Color("1c0602"), "pat": 2, "shine": 1, "aim": 4, "pow": 5, "prec": 4, "spin": 4, "fx": "dragon", "rare": "ÉPICO"},
+	{"id": "obsidiana", "name": "Obsidiana", "price": 0, "pass": 85, "shaft": Color("ece8e0"), "butt": Color("0a0a0c"), "butt2": Color("7a3dff"), "accent": Color("e6d8ff"), "ring": Color("b48cff"), "wrap": Color("050508"), "pat": 3, "shine": 1, "aim": 5, "pow": 4, "prec": 5, "spin": 5, "fx": "arc", "rare": "LENDÁRIO"},
 	{"id": "pedro", "name": "Taco do Pedro", "price": 900, "theme": 8, "glow": Color("3df0ff"), "shaft": Color("f3efe2"), "butt": Color("0d2a24"), "accent": Color("ffffff"), "ring": Color("ffd34a"), "wrap": Color("0d2a24"), "pat": 0, "aim": 3, "pow": 3, "prec": 3, "spin": 3, "fx": "math", "impact": "math"},
 	{"id": "galaxia_taco", "name": "Galáxia", "price": 2000, "shaft": Color("f2eef8"), "butt": Color("1a0b3a"), "butt2": Color("8f3dff"), "accent": Color("ffffff"), "ring": Color("c9a8ff"), "wrap": Color("0a0618"), "pat": 4, "aim": 4, "pow": 4, "prec": 4, "spin": 4, "fx": "galaxy"},
 ]
@@ -1282,6 +1291,24 @@ func pass_reward(lv: int) -> Dictionary:
 		return {"grana": 35, "item": "galaxia_taco", "txt": "Taco Galáxia + 35 Grana"}
 	if lv == 100:
 		return {"grana": 50, "item": "imperador", "txt": "Taco Imperador + 50 Grana"}
+	if lv == 15:
+		return {"grana": 5, "item": "rb_bronze", "txt": "Borda Bronze Antigo + 5 Grana"}
+	if lv == 25:
+		return {"grana": 20, "item": "safira", "txt": "Taco Safira + 20 Grana"}
+	if lv == 35:
+		return {"grana": 8, "item": "bordo_real", "txt": "Mesa Bordô Real + 8 Grana"}
+	if lv == 45:
+		return {"grana": 10, "item": "rb_esmeralda", "txt": "Borda Esmeralda e Ouro + 10 Grana"}
+	if lv == 55:
+		return {"grana": 12, "item": "fenix", "txt": "Taco Fênix + 12 Grana"}
+	if lv == 65:
+		return {"grana": 12, "item": "petroleo", "txt": "Mesa Azul Petróleo + 12 Grana"}
+	if lv == 75:
+		return {"grana": 20, "item": "rb_platina", "txt": "Borda Platina + 20 Grana"}
+	if lv == 85:
+		return {"grana": 15, "item": "obsidiana", "txt": "Taco Obsidiana + 15 Grana"}
+	if lv == 95:
+		return {"grana": 18, "item": "realeza", "txt": "Mesa Realeza Dourada + 18 Grana"}
 	if lv % 25 == 0:
 		return {"grana": 20, "txt": "20 Grana"}
 	if lv % 10 == 0:
@@ -5248,11 +5275,27 @@ func pack_pool(max_price: int, min_price: int) -> Array:
 # itens que ainda podem sair do pacote (os que a pessoa não tem)
 func pack_items(tier: int) -> Array:
 	if tier == 0:
-		return pack_pool(1000, 1)
+		return pack_pool(800, 1)
 	if tier == 1:
-		return pack_pool(2600, 600)
-	var p := pack_pool(99999, 1000)
+		return pack_pool(2600, 300)
+	var p := pack_pool(99999, 600)
 	return p if not p.is_empty() else pack_pool(99999, 1)
+
+
+# sorteio com peso: quanto mais caro o item, mais raro ele sai (tacos e mesas bons são difíceis)
+func pack_pick(pool: Array, base: float, expo: float) -> Dictionary:
+	var tot := 0.0
+	var ws: Array = []
+	for it in pool:
+		var w := pow(base / maxf(float(it.price), base), expo)
+		ws.append(w)
+		tot += w
+	var r := randf() * tot
+	for i in pool.size():
+		r -= float(ws[i])
+		if r <= 0.0:
+			return pool[i]
+	return pool[pool.size() - 1]
 
 
 func open_pack(id: String) -> Dictionary:
@@ -5268,11 +5311,11 @@ func open_pack(id: String) -> Dictionary:
 	var coins := 0
 	# moedas valem MENOS que o preço do pacote na média (pacote é para ganhar itens, não moedas)
 	if tier == 0:
-		if roll < 0.55 or pool.is_empty():
-			coins = [100, 150, 200, 250, 300, 350, 600][randi() % 7]
+		if roll < 0.75 or pool.is_empty():
+			coins = [100, 150, 150, 200, 250, 300, 350][randi() % 7]
 	elif tier == 1:
-		if roll < 0.35 or pool.is_empty():
-			coins = [400, 500, 700, 900, 1100, 1600][randi() % 6]
+		if roll < 0.55 or pool.is_empty():
+			coins = [400, 500, 600, 700, 900, 1100][randi() % 6]
 	if tier == 2 and pool.is_empty():
 		coins = 1500
 	if coins > 0:
@@ -5280,7 +5323,7 @@ func open_pack(id: String) -> Dictionary:
 		eco(coins, 0, "pacote")
 		write_save()
 		return {"coins": coins, "txt": "+%d MOEDAS" % coins}
-	var it: Dictionary = pool[randi() % pool.size()]
+	var it: Dictionary = pack_pick(pool, [200.0, 300.0, 600.0][tier], [1.5, 2.0, 1.5][tier])
 	save.owned.append(str(it.id))
 	write_save()
 	check_achs()

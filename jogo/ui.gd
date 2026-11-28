@@ -3446,7 +3446,7 @@ func _pass_refresh() -> void:
 		var ic: Control
 		if r.has("item"):
 			var item: Dictionary = {}
-			for it in game.FELTS + game.CUES:
+			for it in game.FELTS + game.CUES + game.RAILS:
 				if it.id == r.item:
 					item = it
 			ic = Control.new()
@@ -4108,7 +4108,10 @@ func _mini_table(ic: Control, felt: Dictionary, w: float) -> void:
 	pv.scale = Vector2(k, k)
 	pv.position = Vector2(0, -14.0 * k)
 	ic.add_child(pv)
-	_rail_preview(pv, game.rail_for(str(felt.get("rail", ""))), felt)
+	if str(felt.get("id", "")).begins_with("rb_"):
+		_rail_preview(pv, felt, game.felt_def())  # borda: mostra na mesa que a pessoa usa
+	else:
+		_rail_preview(pv, game.rail_for(str(felt.get("rail", ""))), felt)
 
 
 func _deck_preview(pv: Control, style_id: String) -> void:
@@ -4872,7 +4875,7 @@ func close_modal() -> void:
 func reward_icon(r: Dictionary, sz: float) -> Control:
 	if r.has("item"):
 		var item: Dictionary = {}
-		for it in game.FELTS + game.CUES + game.ELITE + game.DECKS + game.WFX:
+		for it in game.FELTS + game.CUES + game.ELITE + game.DECKS + game.WFX + game.RAILS:
 			if it.id == r.item:
 				item = it
 		var ic := Control.new()
