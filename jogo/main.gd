@@ -39,7 +39,7 @@ const PACKS := [
 	{"id": "pk_prata", "name": "Pacote Prata", "price": 1200, "grana": 0, "tier": 1, "tag": "Chance de item raro", "col": Color("c9d3dd")},
 	{"id": "pk_ouro", "name": "Pacote Ouro", "price": 0, "grana": 25, "tier": 2, "tag": "Item garantido (os melhores são raros)", "col": Color("ffd34a")},
 ]
-const APP_VERSION := 117  # sobe a cada APK novo (igual ao versao.json do servidor)
+const APP_VERSION := 118  # sobe a cada APK novo (igual ao versao.json do servidor)
 const DT := 1.0 / 240.0
 const MAXV := 1750.0
 const PAIR_FAR2 := (2.0 * R + 80.0) * (2.0 * R + 80.0)
