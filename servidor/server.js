@@ -347,7 +347,7 @@ function giftMsg(c, m) {
     const keys = Object.keys(pl.gin);
     if (keys.length > 60) delete pl.gin[keys[0]];
     const cl = clients.get(to);
-    if (!cl || cl.bg) pushTo(to, "gift", (c.name || "Um amigo") + " te mandou um presente! 🎁", "Abra o Sinucou para abrir o pacote.", c.code);
+    pushTo(to, "gift", (c.name || "Um amigo") + " te mandou um presente! 🎁", "Abra o Sinucou para abrir o pacote.", c.code);
     if (cl) sendJ(cl, Object.assign({ t: "gift" }, gift));
     else {
       const box = mailbox.get(to) || [];
@@ -637,21 +637,27 @@ function fcmAccess(cb) {
 // confere a chave logo ao ligar (aparece no log do Render)
 if (FCM_SA) setTimeout(() => fcmAccess((t) => console.log(t ? "notificações: chave do Firebase OK" : "notificações: a chave do Firebase NÃO funcionou")), 3000);
 const pushRate = new Map(); // code|tipo -> último envio
+// diagnóstico: para o dono do jogo, avisa no app o que aconteceu com cada notificação
+function pushDiag(from, msg) {
+  console.log("push: " + msg);
+  if (from === OWNER_CODE) { const oc = clients.get(OWNER_CODE); if (oc) sendJ(oc, { t: "toast", msg: "[notificação] " + msg }); }
+}
 function pushTo(code, kind, title, text, from, data) {
-  if (!FCM_SA) return false;
+  const who = ((players.get(code) || {}).name || code);
+  if (!FCM_SA) { pushDiag(from, "servidor sem chave do Firebase"); return false; }
   const pl = players.get(code);
-  if (!pl || !pl.push) return false;
+  if (!pl || !pl.push) { pushDiag(from, who + " ainda não registrou o celular (precisa abrir a versão 121 e permitir notificações)"); return false; }
   if (from && Array.isArray(pl.blk) && pl.blk.includes(from)) return false;
   const c = clients.get(code);
-  if (c && !c.bg) return false; // jogo aberto: o aviso aparece dentro do jogo
+  if (c && !c.bg) { pushDiag(from, who + " está com o jogo aberto: aviso só dentro do jogo"); return false; }
   const rk = code + "|" + kind + "|" + (from || "");
   const now = Date.now();
-  if (now - (pushRate.get(rk) || 0) < 20000) return false;
+  if (now - (pushRate.get(rk) || 0) < 20000) { pushDiag(from, "espera 20s entre notificações iguais"); return false; }
   pushRate.set(rk, now);
   if (pushRate.size > 20000) pushRate.clear();
   const token = pl.push;
   fcmAccess((at) => {
-    if (!at) return;
+    if (!at) return pushDiag(from, "não consegui o acesso do Firebase");
     const msg = { message: { token, notification: { title: String(title).slice(0, 80), body: String(text).slice(0, 160) },
       android: { priority: "HIGH", notification: { channel_id: "sinucou", sound: "default", tag: kind + (from || "") } },
       data: Object.assign({ kind, from: from || "" }, data || {}) } };
@@ -660,8 +666,9 @@ function pushTo(code, kind, title, text, from, data) {
       let b = ""; r.setEncoding("utf8");
       r.on("data", (d) => { b += d; });
       r.on("end", () => {
+        if (r.statusCode === 200) pushDiag(from, "enviada para " + who + " (" + kind + ")");
+        else pushDiag(from, "Firebase recusou (" + r.statusCode + "): " + b.slice(0, 120));
         if (r.statusCode === 404 || /UNREGISTERED|INVALID_ARGUMENT/.test(b)) { if (pl.push === token) { delete pl.push; saveSoon(); } }
-        else if (r.statusCode !== 200) console.log("fcm envio " + r.statusCode + ": " + b.slice(0, 160));
       });
     });
     rq.on("error", () => {});
@@ -1157,8 +1164,8 @@ function onMsg(c, op, payload) {
         saveSoon();
         mailbox.set(to, box);
       }
-      if (kind === "req" && (!f || f.bg)) pushTo(to, "req", c.name + " quer ser seu amigo!", "Abra o Sinucou para aceitar o pedido de amizade.", c.code);
-      if (kind === "acc" && (!f || f.bg)) pushTo(to, "acc", c.name + " aceitou sua amizade!", "Agora vocês podem se convidar para jogar.", c.code);
+      if (kind === "req") pushTo(to, "req", c.name + " quer ser seu amigo!", "Abra o Sinucou para aceitar o pedido de amizade.", c.code);
+      if (kind === "acc") pushTo(to, "acc", c.name + " aceitou sua amizade!", "Agora vocês podem se convidar para jogar.", c.code);
       sendJ(c, { t: "fsent", kind, to: String(m.to || "").toUpperCase(), delivered: !!(f && f !== c) });
       break;
     }
@@ -1180,7 +1187,7 @@ function onMsg(c, op, payload) {
         mailbox.set(to, box);
         saveSoon();
       }
-      if (!f || f.bg) pushTo(to, "pm", "Mensagem de " + c.name, txt, c.code);
+      pushTo(to, "pm", "Mensagem de " + c.name, txt, c.code);
       sendJ(c, { t: "pm_ok", to, delivered: !!f, ts: now });
       break;
     }
@@ -1204,7 +1211,7 @@ function onMsg(c, op, payload) {
       const ist = m.lobby ? 0 : stakeOf(m.stake);
       if (ist && (c.coins || 0) < ist) return sendJ(c, { t: "invite_fail", msg: "Você não tem moedas para apostar " + ist + "." });
       sendJ(f, { t: "invited", from: c.code, name: c.name, game: m.lobby && c.party ? c.party.game : (m.game === "truco" ? "truco" : "sinuca"), lobby: !!m.lobby, stake: m.lobby && c.party ? stakeOf(c.party.stake) : ist, tour: !!(m.lobby && c.party && c.party.tour), rule: ruleOf(c.rule) });
-      if (f.bg) pushTo(f.code, "inv", ititle, "Toque para abrir o Sinucou e entrar na partida.", c.code);
+      pushTo(f.code, "inv", ititle, "Toque para abrir o Sinucou e entrar na partida.", c.code);
       sendJ(c, { t: "invite_ok", name: f.name, lobby: !!m.lobby });
       break;
     }
@@ -1258,10 +1265,10 @@ function onMsg(c, op, payload) {
     case "push_token": {
       const tk = String(m.token || "").slice(0, 400);
       const pl = c.code && players.get(c.code);
-      if (pl && tk.length > 20 && pl.push !== tk) { pl.push = tk; saveSoon(); }
+      if (pl && tk.length > 20 && pl.push !== tk) { pl.push = tk; saveSoon(); console.log("push: celular registrado " + c.code); }
       break;
     }
-    case "bg": c.bg = !!m.on; break;
+    case "bg": c.bg = !!m.on; if (c.code === OWNER_CODE || [...clients.values()].length < 400) console.log("push: " + c.code + (c.bg ? " minimizou" : " voltou")); break;
     case "ping": sendJ(c, { t: "pong" }); break;
     case "block": { // bloquear / desbloquear alguém
       if (!c.code) return;
