@@ -129,6 +129,15 @@ const CUES := [
 	{"id": "fenix", "name": "Fênix", "price": 0, "pass": 55, "shaft": Color("f6e7c8"), "butt": Color("5a0a00"), "butt2": Color("ff7a1a"), "accent": Color("ffe08a"), "ring": Color("ffb347"), "wrap": Color("1c0602"), "pat": 2, "shine": 1, "aim": 4, "pow": 5, "prec": 4, "spin": 4, "fx": "dragon", "rare": "ÉPICO"},
 	{"id": "obsidiana", "name": "Obsidiana", "price": 0, "pass": 85, "shaft": Color("ece8e0"), "butt": Color("0a0a0c"), "butt2": Color("7a3dff"), "accent": Color("e6d8ff"), "ring": Color("b48cff"), "wrap": Color("050508"), "pat": 3, "shine": 1, "aim": 5, "pow": 4, "prec": 5, "spin": 5, "fx": "arc", "rare": "LENDÁRIO"},
 	{"id": "pedro", "name": "Taco do Pedro", "price": 900, "theme": 8, "glow": Color("3df0ff"), "shaft": Color("f3efe2"), "butt": Color("0d2a24"), "accent": Color("ffffff"), "ring": Color("ffd34a"), "wrap": Color("0d2a24"), "pat": 0, "aim": 3, "pow": 3, "prec": 3, "spin": 3, "fx": "math", "impact": "math"},
+	{"id": "nobre", "name": "Madeira Nobre", "price": 250, "shaft": Color("f0dcb0"), "butt": Color("b07a3c"), "accent": Color("3a1e0c"), "ring": Color("e8d4a0"), "wrap": Color("2a1a0c"), "pat": 0, "aim": 2, "pow": 2, "prec": 1, "spin": 2},
+	{"id": "esmeralda_c", "name": "Esmeralda", "price": 450, "shaft": Color("f1e6c4"), "butt": Color("0e5a34"), "butt2": Color("2fa866"), "accent": Color("f2d27a"), "ring": Color("d4b24a"), "wrap": Color("08200f"), "pat": 2, "aim": 3, "pow": 2, "prec": 3, "spin": 2},
+	{"id": "coral", "name": "Coral", "price": 550, "shaft": Color("f4e6cc"), "butt": Color("ff6b5a"), "butt2": Color("1fb5a8"), "accent": Color("ffffff"), "ring": Color("e8e0d0"), "wrap": Color("10201e"), "pat": 5, "aim": 3, "pow": 3, "prec": 2, "spin": 3},
+	{"id": "camuflado", "name": "Camuflado", "price": 600, "shaft": Color("e6dcc0"), "butt": Color("4a5a2a"), "butt2": Color("2a3418"), "accent": Color("8a7a4a"), "ring": Color("2a2a22"), "wrap": Color("1a1c12"), "pat": 10, "aim": 3, "pow": 4, "prec": 2, "spin": 3},
+	{"id": "marmore", "name": "Mármore Branco", "price": 700, "shaft": Color("f6f2ea"), "butt": Color("f2efe8"), "butt2": Color("6a6a72"), "accent": Color("d8b04a"), "ring": Color("d8b04a"), "wrap": Color("1c1c20"), "pat": 9, "shine": 1, "aim": 4, "pow": 3, "prec": 3, "spin": 3},
+	{"id": "por_do_sol", "name": "Pôr do Sol", "price": 750, "shaft": Color("f8e8cc"), "butt": Color("ff8a2a"), "butt2": Color("6a1a8a"), "accent": Color("ffe08a"), "ring": Color("ffd08a"), "wrap": Color("1a0a1e"), "pat": 2, "shine": 1, "aim": 3, "pow": 4, "prec": 3, "spin": 4},
+	{"id": "ametista", "name": "Ametista", "price": 900, "shaft": Color("f2ecf8"), "butt": Color("4a1a7a"), "butt2": Color("b87aff"), "accent": Color("ffffff"), "ring": Color("d8c0ff"), "wrap": Color("12081e"), "pat": 6, "shine": 1, "aim": 4, "pow": 4, "prec": 4, "spin": 3, "fx": "arc"},
+	{"id": "fibra_vermelha", "name": "Fibra Vermelha", "price": 1100, "shaft": Color("eeeeee"), "butt": Color("1a0608"), "butt2": Color("d81e2a"), "accent": Color("ffffff"), "ring": Color("c8ccd4"), "wrap": Color("0c0c0e"), "pat": 11, "shine": 1, "aim": 4, "pow": 5, "prec": 4, "spin": 4, "fx": "arc"},
+	{"id": "floresta_c", "name": "Raiz da Mata", "price": 1200, "shaft": Color("efe6cc"), "butt": Color("1a120a"), "butt2": Color("3dff8a"), "accent": Color("3dff8a"), "ring": Color("8adf9a"), "wrap": Color("0a120a"), "pat": 7, "aim": 5, "pow": 4, "prec": 4, "spin": 5},
 	{"id": "galaxia_taco", "name": "Galáxia", "price": 2000, "shaft": Color("f2eef8"), "butt": Color("1a0b3a"), "butt2": Color("8f3dff"), "accent": Color("ffffff"), "ring": Color("c9a8ff"), "wrap": Color("0a0618"), "pat": 4, "aim": 4, "pow": 4, "prec": 4, "spin": 4, "fx": "galaxy"},
 ]
 
@@ -153,7 +162,13 @@ const ELITE := [
 	{"id": "e_anjo", "name": "Anjo Celestial", "price": 22000, "theme": 15, "glow": Color("ffe9a0"), "shaft": Color("fffdf6"), "butt": Color("f2efe6"), "butt2": Color("e3b341"), "accent": Color("ffffff"), "ring": Color("ffd34a"), "wrap": Color("d8d2c0"), "pat": 2, "shine": 1, "aim": 6.75, "pow": 6.25, "prec": 6.75, "spin": 6.25, "fx": "angel", "impact": "angel", "rare": "LENDÁRIO"},
 	{"id": "e_void", "name": "Buraco Negro", "price": 26000, "theme": 16, "glow": Color("a35aff"), "shaft": Color("ece6f6"), "butt": Color("06020e"), "butt2": Color("ff8a2a"), "accent": Color("ffffff"), "ring": Color("b68aff"), "wrap": Color("040108"), "pat": 2, "shine": 1, "aim": 6.75, "pow": 7.0, "prec": 6.5, "spin": 6.75, "fx": "void", "impact": "void", "rare": "MÍTICO"},
 	{"id": "e_zeus", "name": "Fúria de Zeus", "price": 32000, "theme": 17, "glow": Color("ffe45a"), "shaft": Color("fbf8ee"), "butt": Color("e8e4da"), "butt2": Color("ffd34a"), "accent": Color("ffffff"), "ring": Color("ffd34a"), "wrap": Color("2a2418"), "pat": 2, "shine": 1, "aim": 7.0, "pow": 7.25, "prec": 7.0, "spin": 6.75, "fx": "zeus", "impact": "zeus", "rare": "MÍTICO"},
+	{"id": "e_oceano", "name": "Oceano Abissal", "price": 11000, "theme": 21, "glow": Color("3de8ff"), "shaft": Color("e8f8ff"), "butt": Color("001228"), "butt2": Color("3de8ff"), "accent": Color("ffffff"), "ring": Color("8adcff"), "wrap": Color("00080f"), "pat": 2, "shine": 1, "aim": 5.6, "pow": 5.5, "prec": 5.75, "spin": 5.65, "fx": "wave", "impact": "abyss", "rare": "ÉPICO"},
+	{"id": "e_floresta", "name": "Floresta Encantada", "price": 16500, "theme": 22, "glow": Color("9aff5a"), "shaft": Color("f2f6e0"), "butt": Color("06200c"), "butt2": Color("9aff5a"), "accent": Color("fff6a0"), "ring": Color("b8e070"), "wrap": Color("040e06"), "pat": 2, "shine": 1, "aim": 6.1, "pow": 5.9, "prec": 6.3, "spin": 6.05, "fx": "jade", "impact": "forest", "rare": "LENDÁRIO"},
+	{"id": "e_chama_azul", "name": "Chama Azul", "price": 20000, "theme": 23, "glow": Color("3d8aff"), "shaft": Color("eef4ff"), "butt": Color("020818"), "butt2": Color("3d8aff"), "accent": Color("ffffff"), "ring": Color("9ac8ff"), "wrap": Color("01040c"), "pat": 2, "shine": 1, "aim": 6.35, "pow": 6.55, "prec": 6.2, "spin": 6.4, "fx": "bluefire", "impact": "bluefire", "rare": "LENDÁRIO"},
+	{"id": "e_deto", "name": "Alvinegro do Deto", "price": 30000, "theme": 20, "glow": Color("ffffff"), "shaft": Color("f6f6f6"), "butt": Color("080808"), "butt2": Color("ffffff"), "accent": Color("ffffff"), "ring": Color("d8d8d8"), "wrap": Color("050505"), "pat": 2, "shine": 1, "aim": 7.0, "pow": 7.25, "prec": 6.9, "spin": 7.1, "fx": "soccer", "impact": "soccer", "rare": "MÍTICO"},
 	{"id": "e_infinito", "name": "Infinito", "price": 40000, "theme": 18, "glow": Color("ff6af0"), "shaft": Color("ffffff"), "butt": Color("101018"), "butt2": Color("6af0ff"), "accent": Color("ffffff"), "ring": Color("e8e8ff"), "wrap": Color("08080c"), "pat": 2, "shine": 1, "aim": 7.5, "pow": 7.5, "prec": 7.5, "spin": 7.5, "fx": "infinity", "impact": "infinity", "rare": "DIVINO"},
+	# homenagem à Jaque: o melhor taco do jogo (passa do Infinito, mas nunca de 165%)
+	{"id": "e_jaque", "name": "Coração da Jaque", "price": 50000, "theme": 19, "glow": Color("ff5a9a"), "shaft": Color("fff4f4"), "butt": Color("5a0a2a"), "butt2": Color("ffb0c0"), "accent": Color("ffffff"), "ring": Color("f6c27a"), "wrap": Color("2a0414"), "pat": 2, "shine": 1, "aim": 8.05, "pow": 7.85, "prec": 8.15, "spin": 7.95, "fx": "heart", "impact": "heart", "rare": "DIVINO"},
 ]
 const MONTH_NAMES := ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"]
 
@@ -2250,6 +2265,16 @@ func draw_impact(c: CanvasItem, f: Dictionary, font: Font) -> void:
 			c.draw_circle(pos, hr * 1.8, Color(0.64, 0.35, 1.0, 0.25 * al))
 			c.draw_arc(pos, hr * 1.25, 0, TAU, 32, Color(1.0, 0.6, 0.2, 0.8 * al), 2.5)
 			c.draw_circle(pos, hr, Color(0, 0, 0, 0.92 * al))
+		"heart":
+			var hs: float = float(f.s) * (1.0 - k * 0.3)
+			var hp := PackedVector2Array()
+			for j in 20:
+				var s := float(j) / 20.0 * TAU
+				hp.append(pos + Vector2(16.0 * pow(sin(s), 3.0), -(13.0 * cos(s) - 5.0 * cos(2.0 * s) - 2.0 * cos(3.0 * s) - cos(4.0 * s))) * hs / 17.0)
+			c.draw_colored_polygon(hp, col)
+		"bubble":
+			c.draw_arc(pos, float(f.s) * (1.0 + k * 0.4), 0, TAU, 18, col, 1.6)
+			c.draw_circle(pos + Vector2(-0.3, -0.3) * float(f.s), float(f.s) * 0.25, Color(1, 1, 1, col.a * 0.7))
 		"bolt":
 			var flick := 0.6 + 0.4 * sin(float(f.t) * 70.0)
 			c.draw_polyline(f.pts, Color(col.r, col.g, col.b, col.a * 0.45 * flick), 7.0)
@@ -2329,6 +2354,40 @@ func spawn_impact(kind: String, p: Vector2, ang: float, pw: float) -> void:
 				var a := randf() * TAU
 				add.call({"k": "shard", "v": Vector2.from_angle(a) * randf_range(100, 300) * k, "s": randf_range(5, 9), "rot": randf() * TAU, "w": randf_range(-10, 10), "c": Color.from_hsv(randf(), 0.65, 1.0), "life": randf_range(0.5, 1.0)})
 			add.call({"txt": "∞", "v": Vector2(0, -60), "c": Color("ffffff"), "s": 40, "life": 1.0, "rainbow": true})
+		"heart":
+			add.call({"k": "flash", "r": 30.0 * k, "c": Color("ffd0e0"), "life": 0.22})
+			add.call({"k": "ring", "r0": 6.0, "r1": 80.0 * k, "w": 4.0, "c": Color("ff5a9a"), "life": 0.55})
+			add.call({"k": "ring", "r0": 4.0, "r1": 50.0 * k, "w": 3.0, "c": Color("f6c27a"), "life": 0.7})
+			for i in 16 + int(pw * 12.0):
+				var a := back + randf_range(-1.9, 1.9)
+				add.call({"k": "heart", "v": Vector2.from_angle(a) * randf_range(70, 220) * k, "s": randf_range(5, 10), "c": [Color("ff2a6a"), Color("ff8ab0"), Color("f6c27a"), Color("ffffff")][randi() % 4], "life": randf_range(0.7, 1.3), "fall": true})
+			add.call({"txt": "♥", "v": Vector2(0, -60), "c": Color("ff5a9a"), "s": 38, "life": 1.0})
+		"soccer":
+			add.call({"k": "flash", "r": 30.0 * k, "c": Color(1, 1, 1), "life": 0.2})
+			add.call({"k": "ring", "r0": 6.0, "r1": 85.0 * k, "w": 5.0, "c": Color(1, 1, 1), "life": 0.5})
+			add.call({"k": "ring", "r0": 4.0, "r1": 55.0 * k, "w": 3.0, "c": Color(0.1, 0.1, 0.1), "life": 0.6})
+			for i in 18 + int(pw * 12.0):
+				var a := back + randf_range(-1.8, 1.8)
+				add.call({"k": "sq", "v": Vector2.from_angle(a) * randf_range(90, 260) * k, "s": randf_range(4, 8), "c": Color(1, 1, 1) if i % 2 == 0 else Color(0.08, 0.08, 0.08), "life": randf_range(0.5, 1.0), "fall": true})
+			add.call({"txt": "GOL!", "v": Vector2(0, -70), "c": Color("ffffff"), "s": 30, "life": 1.0})
+		"abyss":
+			add.call({"k": "ring", "r0": 6.0, "r1": 70.0 * k, "w": 3.0, "c": Color("3de8ff"), "life": 0.6})
+			for i in 16 + int(pw * 10.0):
+				var a := back + randf_range(-1.7, 1.7)
+				add.call({"k": "bubble", "v": Vector2.from_angle(a) * randf_range(50, 170) * k + Vector2(0, -40), "s": randf_range(3, 7), "c": [Color("8af0ff"), Color("d070ff"), Color("ffffff")][randi() % 3], "life": randf_range(0.6, 1.1)})
+		"forest":
+			add.call({"k": "ring", "r0": 5.0, "r1": 60.0 * k, "w": 3.0, "c": Color("9aff5a"), "life": 0.5})
+			for i in 12 + int(pw * 8.0):
+				var a := back + randf_range(-1.6, 1.6)
+				add.call({"k": "leaf", "v": Vector2.from_angle(a) * randf_range(60, 190) * k, "s": randf_range(6, 10), "rot": randf() * TAU, "w": randf_range(-6, 6), "c": [Color("3dc860"), Color("1f8a3a"), Color("9aff5a")][randi() % 3], "life": randf_range(0.8, 1.3), "fall": true})
+			for i in 10:
+				add.call({"k": "spark", "v": Vector2.from_angle(randf() * TAU) * randf_range(40, 140), "s": 2.5, "c": Color("eaff70"), "life": randf_range(0.6, 1.1)})
+		"bluefire":
+			add.call({"k": "flash", "r": 32.0 * k, "c": Color("c8e4ff"), "life": 0.2})
+			add.call({"k": "ring", "r0": 6.0, "r1": 95.0 * k, "w": 5.0, "c": Color("3d8aff"), "life": 0.5})
+			for i in 22 + int(pw * 14.0):
+				var a := back + randf_range(-1.9, 1.9)
+				add.call({"k": "spark", "v": Vector2.from_angle(a) * randf_range(110, 320) * k, "s": randf_range(2, 4), "c": [Color("3d8aff"), Color("8ac8ff"), Color("ffffff")][randi() % 3], "life": randf_range(0.35, 0.8)})
 
 
 # ---------------------------------------------------------------- proteção: voltar / sair do app sem querer

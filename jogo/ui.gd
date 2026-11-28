@@ -3879,11 +3879,11 @@ func rare_color(r: String) -> Color:
 
 
 func _stat_row(label: String, val: float) -> Control:
-	# barra contínua + porcentagem (cada ponto do taco = 20%; tacos ELITE passam de 100%, até 150%)
+	# barra contínua + porcentagem (cada ponto do taco = 20%; tacos ELITE passam de 100%, até 165%)
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(212, 20)
 	var f: Font = ThemeDB.fallback_font
-	var pct: int = int(round(clampf(val, 0.0, 7.5) * 20.0))
+	var pct: int = int(round(clampf(val, 0.0, 8.25) * 20.0))  # teto 165%
 	var fn := func():
 		c.draw_string(f, Vector2(0, 15), label, HORIZONTAL_ALIGNMENT_LEFT, 74, 14, Color(1, 1, 1, 0.85))
 		var bx := 76.0
@@ -3894,7 +3894,7 @@ func _stat_row(label: String, val: float) -> Control:
 			c.draw_rect(Rect2(bx, 5, bw * minf(float(pct), 100.0) / 100.0, 11), col, true)
 		if pct > 100:
 			# parte acima de 100%: faixa dourada/rosa por cima, com um brilho andando
-			var ex := float(pct - 100) / 50.0
+			var ex := minf(1.0, float(pct - 100) / 65.0)
 			c.draw_rect(Rect2(bx, 5, bw * ex, 11), Color("ffcf3a"), true)
 			c.draw_rect(Rect2(bx, 5, bw * ex, 4), Color(1, 1, 1, 0.45), true)
 		for k in range(1, 5):

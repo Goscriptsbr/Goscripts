@@ -106,6 +106,12 @@ static func draw(cn, ca, kind: String, t: float, ang: float, sc: float) -> void:
 			_zeus(cn, ca, t, ax, pp, sc)
 		"infinity":
 			_infinity(cn, ca, t, ax, pp, sc)
+		"heart":
+			_heart(cn, ca, t, ax, pp, sc)
+		"soccer":
+			_soccer(cn, ca, t, ax, pp, sc)
+		"bluefire":
+			_bluefire(cn, ca, t, ax, pp, sc)
 
 
 static func _dragon(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
@@ -820,3 +826,95 @@ static func _infinity(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> 
 		var life := fposmod(t * 0.5 + float(i) / 10.0, 1.0)
 		var p := pt(ax, pp, sc, 8.0 + life * 70.0, (hsh(float(i) * 4.4) - 0.5) * 50.0)
 		sparkle(ca, p, (1.0 + (1.0 - life) * 2.8) * sc, Color.from_hsv(fposmod(float(i) * 0.13 + t * 0.2, 1.0), 0.5, 1.0, 0.9 * (1.0 - life)))
+
+
+# coração desenhado com polígono (centro c, tamanho r, eixo ax/pp do taco)
+static func heart_pts(c: Vector2, r: float, up: Vector2, side: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for j in 28:
+		var s := float(j) / 28.0 * TAU
+		var x := 16.0 * pow(sin(s), 3.0)
+		var y := 13.0 * cos(s) - 5.0 * cos(2.0 * s) - 2.0 * cos(3.0 * s) - cos(4.0 * s)
+		out.append(c + (side * x + up * y) * r / 17.0)
+	return out
+
+
+static func _heart(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
+	# CORAÇÃO DA JAQUE: coração batendo na ponta, anel dourado e coraçõezinhos subindo
+	var c := pt(ax, pp, sc, 22.0, 0.0)
+	var beat := 1.0 + 0.16 * pow(maxf(sin(t * 5.0), 0.0), 6.0)
+	ca.draw_circle(c, 28.0 * sc * beat, Color(1.0, 0.3, 0.55, 0.12))
+	ca.draw_circle(c, 18.0 * sc * beat, Color(1.0, 0.4, 0.6, 0.16))
+	var hp := heart_pts(c, 14.0 * sc * beat, ax, pp)
+	cn.draw_colored_polygon(hp, Color("e0164e"))
+	var hl := heart_pts(c + (ax * 2.0 - pp * 3.0) * sc, 7.0 * sc * beat, ax, pp)
+	cn.draw_colored_polygon(hl, Color(1.0, 0.55, 0.7, 0.55))
+	var hpo := hp.duplicate()
+	hpo.append(hp[0])
+	ca.draw_polyline(hpo, Color(1.0, 0.85, 0.5, 0.95), 2.0 * sc)
+	ca.draw_arc(c, 24.0 * sc, t * 1.5, t * 1.5 + TAU * 0.75, 32, Color(1.0, 0.82, 0.45, 0.55), 2.0 * sc)
+	for i in 9:
+		var life := fposmod(t * 0.4 + float(i) / 9.0, 1.0)
+		var p := pt(ax, pp, sc, 12.0 + life * 72.0, sin(t * 2.0 + float(i) * 1.9) * 9.0 + (hsh(float(i) * 3.3) - 0.5) * 34.0)
+		var r := (3.0 + 4.0 * hsh(float(i))) * (1.0 - life * 0.5)
+		var col := Color(1.0, 0.35 + 0.3 * hsh(float(i) + 1.0), 0.6, 0.85 * (1.0 - life))
+		ca.draw_colored_polygon(heart_pts(p, r * sc, ax, pp), col)
+	for i in 6:
+		var life2 := fposmod(t * 0.6 + float(i) / 6.0, 1.0)
+		var p2 := pt(ax, pp, sc, 6.0 + life2 * 60.0, (hsh(float(i) * 7.7) - 0.5) * 44.0)
+		sparkle(ca, p2, (1.0 + (1.0 - life2) * 2.5) * sc, Color(1.0, 0.92, 0.75, 0.9 * (1.0 - life2)))
+
+
+static func _soccer(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
+	# ALVINEGRO DO DETO: bola de futebol girando na ponta, com listras preto e branco atrás
+	var c := pt(ax, pp, sc, 22.0, 0.0)
+	for k in 6:
+		var y := -15.0 + float(k) * 6.0
+		var a := pt(ax, pp, sc, 4.0, y)
+		var b := pt(ax, pp, sc, 4.0 + 30.0 + 6.0 * sin(t * 4.0 + k), y)
+		cn.draw_line(a, b, Color(1, 1, 1, 0.5) if k % 2 == 0 else Color(0, 0, 0, 0.55), 5.0 * sc)
+	ca.draw_circle(c, 20.0 * sc, Color(1, 1, 1, 0.08))
+	cn.draw_circle(c, 13.0 * sc, Color(0.97, 0.97, 0.97))
+	var rot := -t * 3.0
+	var pent := PackedVector2Array()
+	for k in 5:
+		var a2 := rot + float(k) * TAU / 5.0
+		pent.append(c + (ax * cos(a2) + pp * sin(a2)) * 4.6 * sc)
+	cn.draw_colored_polygon(pent, Color(0.05, 0.05, 0.05))
+	for k in 5:
+		var a3 := rot + (float(k) + 0.5) * TAU / 5.0
+		var o := c + (ax * cos(a3) + pp * sin(a3)) * 11.0 * sc
+		var sp := PackedVector2Array()
+		for j in 5:
+			var a4 := a3 + PI + float(j) * TAU / 5.0
+			var q := o + (ax * cos(a4) + pp * sin(a4)) * 3.4 * sc
+			if q.distance_to(c) <= 13.0 * sc:
+				sp.append(q)
+		if sp.size() >= 3:
+			cn.draw_colored_polygon(sp, Color(0.05, 0.05, 0.05))
+		cn.draw_line(pent[k], c + (ax * cos(a3 - 0.63) + pp * sin(a3 - 0.63)) * 12.6 * sc, Color(0.3, 0.3, 0.3), 1.0 * sc)
+	cn.draw_arc(c, 13.0 * sc, 0, TAU, 28, Color(0.2, 0.2, 0.2), 1.2 * sc)
+	ca.draw_circle(c + (pp * -4.0 + ax * -3.0) * sc, 3.5 * sc, Color(1, 1, 1, 0.35))
+	for i in 7:
+		var life := fposmod(t * 0.55 + float(i) / 7.0, 1.0)
+		var p := pt(ax, pp, sc, 14.0 + life * 66.0, (hsh(float(i) * 5.1) - 0.5) * 40.0)
+		var col := Color(1, 1, 1, 0.85 * (1.0 - life)) if i % 2 == 0 else Color(0.1, 0.1, 0.1, 0.8 * (1.0 - life))
+		cn.draw_circle(p, (2.0 + 2.0 * (1.0 - life)) * sc, col)
+
+
+static func _bluefire(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
+	# CHAMA AZUL: labaredas azuis saindo da ponta e faíscas
+	var c := pt(ax, pp, sc, 18.0, 0.0)
+	ca.draw_circle(c, 26.0 * sc, Color(0.2, 0.5, 1.0, 0.12))
+	for i in 14:
+		var life := fposmod(t * 1.3 + float(i) / 14.0, 1.0)
+		var side := (hsh(float(i) * 2.7) - 0.5) * 22.0 * (1.0 - life)
+		var p := pt(ax, pp, sc, 6.0 + life * 48.0, side + sin(t * 6.0 + float(i)) * 3.0)
+		var r := (11.0 * (1.0 - life) + 2.0) * sc
+		ca.draw_circle(p, r, Color(0.15, 0.45, 1.0, 0.35 * (1.0 - life)))
+		ca.draw_circle(p, r * 0.5, Color(0.7, 0.9, 1.0, 0.5 * (1.0 - life)))
+	cn.draw_circle(c, 6.0 * sc, Color(0.85, 0.95, 1.0))
+	for i in 8:
+		var life2 := fposmod(t * 0.8 + float(i) / 8.0, 1.0)
+		var p2 := pt(ax, pp, sc, 10.0 + life2 * 75.0, (hsh(float(i) * 9.1) - 0.5) * 40.0)
+		sparkle(ca, p2, (1.0 + (1.0 - life2) * 2.0) * sc, Color(0.6, 0.85, 1.0, 0.9 * (1.0 - life2)))

@@ -1,6 +1,7 @@
 shader_type canvas_item;
 // Tacos do mês: arte no taco inteiro, animada e com brilho em volta.
 // theme: 11 neon, 12 jade, 13 supernova, 14 rosa negra, 15 anjo, 16 buraco negro, 17 zeus, 18 infinito (tacos ELITE)
+// theme: 19 coração da jaque, 20 alvinegro do deto, 21 oceano abissal, 22 floresta encantada, 23 chama azul (ELITE)
 // theme: 0 fênix, 1 trovão, 2 samurai, 3 lobo da lua, 4 tsunami, 5 esmeralda, 6 vulcão, 7 aurora, 8 pedro, 9 cometa, 10 imperador
 
 uniform int theme = 0;
@@ -83,6 +84,49 @@ float lemni(vec2 q, float a) {
 	// distância aproximada até o símbolo do infinito (lemniscata)
 	float v = dot(q, q) * dot(q, q) - a * a * (q.x * q.x - q.y * q.y);
 	return abs(v) / (a * a * 2.2 * max(length(q), 0.2));
+}
+
+
+float dot2(vec2 v) { return dot(v, v); }
+// coração (distância com sinal; p ~ [-1,1], ponta para baixo)
+float sdHeart(vec2 p) {
+	p.x = abs(p.x);
+	if (p.y + p.x > 1.0) { return sqrt(dot2(p - vec2(0.25, 0.75))) - sqrt(2.0) / 4.0; }
+	return sqrt(min(dot2(p - vec2(0.0, 1.0)), dot2(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
+}
+float sdPentagon(vec2 p, float r) {
+	const vec3 k = vec3(0.809016994, 0.587785252, 0.726542528);
+	p.x = abs(p.x);
+	p -= 2.0 * min(dot(vec2(-k.x, k.y), p), 0.0) * vec2(-k.x, k.y);
+	p -= 2.0 * min(dot(vec2(k.x, k.y), p), 0.0) * vec2(k.x, k.y);
+	p -= vec2(clamp(p.x, -r * k.z, r * k.z), r);
+	return length(p) * sign(p.y);
+}
+mat2 rot2(float a) { float c = cos(a); float s = sin(a); return mat2(vec2(c, s), vec2(-s, c)); }
+// bola de futebol vista de frente: branca com gomos pretos (pentágono no meio + pedaços em volta)
+vec3 soccer(vec2 q, float rr, float spin, out float m) {
+	float r = length(q);
+	m = smoothstep(rr, rr - 0.04, r);
+	vec2 b = rot2(spin) * (q / rr);
+	float pc = sdPentagon(b * vec2(1.0, -1.0), 0.28);
+	float dark = smoothstep(0.02, -0.02, pc);
+	for (int i = 0; i < 5; i++) {
+		float a = float(i) * 1.2566 + 1.5708;
+		vec2 o = vec2(cos(a), sin(a)) * 0.92;
+		dark = max(dark, smoothstep(0.02, -0.02, sdPentagon(rot2(-a + 1.5708) * (b - o) * vec2(1.0, 1.0), 0.26)));
+	}
+	float seams = 0.0;
+	for (int i = 0; i < 5; i++) {
+		float a = float(i) * 1.2566 + 1.5708;
+		vec2 dir = vec2(cos(a), sin(a));
+		float along = dot(b, dir);
+		float side = abs(dot(b, vec2(-dir.y, dir.x)));
+		seams = max(seams, smoothstep(0.03, 0.0, side) * step(0.3, along) * step(along, 0.7));
+	}
+	vec3 c = mix(vec3(0.97), vec3(0.06), dark);
+	c = mix(c, vec3(0.35), seams * (1.0 - dark));
+	c *= 0.75 + 0.35 * (1.0 - r / rr) + 0.15 * smoothstep(0.5, 0.0, length(q / rr - vec2(-0.35, 0.4)));
+	return c;
 }
 
 vec3 art2(int th, vec2 P, float t, out float e) {
@@ -203,6 +247,98 @@ vec3 art2(int th, vec2 P, float t, out float e) {
 			e += smoothstep(0.35, 0.0, d) * on;
 		}
 		e += step(0.0, bandy) * 0.2;
+	} else if (th == 19) {
+		// CORAÇÃO DA JAQUE: ouro rosé, corações batendo, fita dourada e brilhos de diamante
+		c = mix(vec3(0.42, 0.06, 0.2), vec3(0.98, 0.62, 0.66), 0.5 + 0.5 * sin(P.x * 0.18 + P.y * 0.6 + t * 0.4));
+		c = mix(c, vec3(1.0, 0.82, 0.78), smoothstep(0.55, 0.9, fbm(P * vec2(0.5, 1.5) + vec2(t * 0.1, 0.0))) * 0.45);
+		float rib = 0.55 * sin(P.x * 0.55 - t * 1.1);
+		float rb = smoothstep(0.1, 0.03, abs(P.y - rib));
+		c = mix(c, mix(vec3(0.9, 0.62, 0.25), vec3(1.0, 0.93, 0.65), smoothstep(0.1, 0.0, abs(P.y - rib + 0.03))), rb);
+		float cell = floor(P.x / 2.4);
+		float beat = 1.0 + 0.12 * pow(max(sin(t * 5.0 + cell * 1.7), 0.0), 6.0);
+		vec2 lc = vec2(mod(P.x, 2.4) - 1.2, P.y + 0.08 + 0.12 * sin(t * 1.4 + cell)) / (0.62 * beat);
+		float hd = sdHeart(vec2(lc.x, -lc.y) + vec2(0.0, 0.55));
+		float hm = smoothstep(0.03, -0.03, hd);
+		vec3 hc = mix(vec3(0.75, 0.02, 0.2), vec3(1.0, 0.3, 0.45), smoothstep(0.0, -0.35, hd));
+		hc += vec3(1.0, 0.75, 0.8) * smoothstep(0.18, 0.0, length(lc - vec2(-0.28, 0.12))) * 0.8;
+		float rim = smoothstep(0.05, 0.0, abs(hd)) ;
+		c = mix(c, hc, hm);
+		c = mix(c, vec3(1.0, 0.85, 0.45), rim * 0.9);
+		float sp = twinkle(P * vec2(1.7, 2.5), 0.22, t);
+		c += vec3(1.0, 0.9, 0.95) * sp * 0.9;
+		float gl = smoothstep(0.05, 0.0, abs(abs(P.y) - 0.88));
+		c = mix(c, vec3(1.0, 0.8, 0.5), gl);
+		e = hm * 0.35 + rim * 0.6 + rb * 0.35 + sp + gl * 0.3;
+	} else if (th == 20) {
+		// ALVINEGRO DO DETO: listras preto e branco de camisa, bola de futebol rolando e rede
+		float strip = step(0.5, fract(P.y * 1.75 + 0.5));
+		c = mix(vec3(0.03), vec3(0.95), strip);
+		c *= 0.88 + 0.12 * vnoise(P * vec2(3.0, 6.0));
+		float net = smoothstep(0.05, 0.0, min(abs(fract((P.x + P.y) * 1.6) - 0.5), abs(fract((P.x - P.y) * 1.6) - 0.5)) - 0.44);
+		float band = smoothstep(0.05, 0.0, abs(abs(P.y) - 0.82) - 0.06);
+		c = mix(c, vec3(0.5), net * 0.18 * (1.0 - band));
+		c = mix(c, mix(vec3(0.95), vec3(0.02), step(0.5, fract(P.x * 1.2))), band);
+		float cell = floor((P.x + t * 1.6) / 4.8);
+		vec2 lc = vec2(mod(P.x + t * 1.6, 4.8) - 2.4, P.y);
+		float bm;
+		vec3 bc = soccer(lc, 0.74, -t * 2.2 - cell, bm);
+		float sh = smoothstep(0.95, 0.6, length((lc - vec2(0.25, -0.2)) * vec2(1.0, 1.3))) * (1.0 - bm) * 0.5;
+		c *= 1.0 - sh;
+		c = mix(c, bc, bm);
+		float trail = smoothstep(0.5, 0.0, abs(P.y)) * smoothstep(0.0, -2.2, lc.x) * step(-2.2, lc.x) * (1.0 - bm);
+		c += vec3(1.0) * trail * 0.15 * (0.6 + 0.4 * sin(lc.x * 9.0 + t * 20.0));
+		e = bm * 0.25 + trail * 0.2 + band * 0.1;
+	} else if (th == 21) {
+		// OCEANO ABISSAL: fundo do mar escuro, luz ondulando, águas-vivas brilhando e bolhas
+		c = mix(vec3(0.0, 0.02, 0.08), vec3(0.0, 0.18, 0.32), 0.5 + 0.5 * P.y);
+		float ca2 = smoothstep(0.06, 0.0, abs(fbm(P * vec2(0.7, 2.0) + vec2(t * 0.25, t * 0.1)) - 0.5));
+		c += vec3(0.1, 0.6, 0.8) * ca2 * 0.35;
+		float cell = floor(P.x / 3.2);
+		float bob = 0.18 * sin(t * 1.3 + cell * 2.1);
+		vec2 lc = vec2(mod(P.x, 3.2) - 1.6, P.y - 0.15 - bob);
+		float bell = smoothstep(0.62, 0.55, length(lc * vec2(1.0, 1.4))) * step(-0.05, lc.y);
+		float tent = 0.0;
+		for (int i = 0; i < 4; i++) {
+			float fx2 = -0.36 + float(i) * 0.24;
+			tent = max(tent, smoothstep(0.05, 0.0, abs(lc.x - fx2 - 0.08 * sin(lc.y * 6.0 + t * 3.0 + float(i)))) * step(lc.y, 0.0) * step(-0.75, lc.y));
+		}
+		vec3 jc = mix(vec3(0.85, 0.3, 1.0), vec3(0.3, 1.0, 0.95), hash(cell));
+		c += jc * (bell * (0.55 + 0.35 * sin(t * 2.0 + cell)) + tent * 0.7);
+		float bub = 0.0;
+		vec2 bq = vec2(P.x * 1.4, P.y * 1.4 - t * 0.6);
+		vec2 bi = floor(bq);
+		float bh = hash2(bi);
+		vec2 bo = fract(bq) - vec2(0.5 + 0.3 * (hash2(bi + 2.0) - 0.5), 0.5);
+		bub = step(0.8, bh) * smoothstep(0.03, 0.0, abs(length(bo) - 0.12));
+		c += vec3(0.7, 0.95, 1.0) * bub;
+		e = bell * 0.8 + tent * 0.7 + bub + ca2 * 0.25;
+	} else if (th == 22) {
+		// FLORESTA ENCANTADA: mata escura, cipós que brilham, folhas e vaga-lumes
+		c = mix(vec3(0.01, 0.06, 0.03), vec3(0.05, 0.25, 0.1), fbm(P * vec2(0.5, 1.5)));
+		float vine = 0.0;
+		for (int i = 0; i < 2; i++) {
+			float fi = float(i);
+			float y = 0.55 * sin(P.x * (0.4 + fi * 0.17) + fi * 2.0 + t * 0.3);
+			vine = max(vine, smoothstep(0.07, 0.0, abs(P.y - y)));
+		}
+		c = mix(c, vec3(0.25, 1.0, 0.55), vine * (0.5 + 0.5 * sin(P.x * 0.8 - t * 2.0)));
+		vec2 lq = vec2(mod(P.x, 1.8) - 0.9, P.y - 0.4 * sin(floor(P.x / 1.8) * 3.0));
+		vec2 lr = rot2(0.7) * lq;
+		float leaf = smoothstep(0.03, 0.0, length(lr * vec2(1.0, 2.6)) - 0.32);
+		c = mix(c, vec3(0.1, 0.55, 0.2) + vec3(0.2, 0.3, 0.0) * smoothstep(0.03, 0.0, abs(lr.y)), leaf * 0.85);
+		float ff = twinkle(P * vec2(1.3, 2.0) + vec2(sin(t * 0.7) * 0.3, t * 0.15), 0.18, t * 0.8);
+		c += vec3(0.9, 1.0, 0.35) * ff * 1.2;
+		e = vine * 0.6 + ff * 1.2 + leaf * 0.1;
+	} else if (th == 23) {
+		// CHAMA AZUL: fogo azul subindo pelo taco, núcleo branco e faíscas
+		float n = fbm(vec2(P.x * 0.9, abs(P.y) * 2.2 - t * 2.6));
+		float fl = smoothstep(0.25, 0.85, n + (1.0 - abs(P.y)) * 0.45);
+		c = mix(vec3(0.01, 0.02, 0.08), vec3(0.05, 0.3, 1.0), fl);
+		c = mix(c, vec3(0.45, 0.85, 1.0), smoothstep(0.65, 0.9, n + (1.0 - abs(P.y)) * 0.3));
+		c = mix(c, vec3(1.0), smoothstep(0.85, 1.0, n + (1.0 - abs(P.y)) * 0.35) * 0.8);
+		float spk = twinkle(vec2(P.x * 1.5, P.y * 2.0 - t * 1.2), 0.2, t * 1.5);
+		c += vec3(0.6, 0.9, 1.0) * spk;
+		e = fl * 0.7 + spk;
 	} else {
 		// INFINITO: diamante com facetas de arco-íris, símbolos ∞ brilhando e brilhos
 		vec2 q = P * vec2(0.9, 1.5);
@@ -272,6 +408,29 @@ vec3 grip2(int th, vec2 P, float t, out float e) {
 		c = mix(vec3(0.95, 0.94, 0.9), vec3(0.95, 0.72, 0.2), step(0.5, fract(P.x * 0.3 + P.y * 0.225)));
 		c *= 0.7 + 0.3 * smoothstep(0.0, 0.5, rope) * smoothstep(1.0, 0.5, rope);
 		e = 0.15;
+	} else if (th == 19) {
+		c = mix(vec3(0.95, 0.55, 0.62), vec3(0.6, 0.1, 0.28), smoothstep(0.0, 0.5, dd));
+		float seam = smoothstep(0.05, 0.0, abs(dd - 0.5));
+		float stud = smoothstep(0.13, 0.06, dd);
+		c = mix(c, vec3(1.0, 0.85, 0.5), max(seam * 0.8, stud));
+		e = seam * 0.25 + stud * 0.5 + 0.08;
+	} else if (th == 20) {
+		float ck = abs(step(0.5, fract(P.x * 0.7)) - step(0.5, fract(P.y * 1.2 + 0.25)));
+		c = mix(vec3(0.04), vec3(0.93), ck) * (0.8 + 0.2 * smoothstep(0.0, 0.5, dd));
+		e = 0.05;
+	} else if (th == 21) {
+		float wv = smoothstep(0.08, 0.0, abs(fract(P.y * 1.2 + 0.3 * sin(P.x * 0.9 + t)) - 0.5) - 0.42);
+		c = mix(vec3(0.0, 0.05, 0.14), vec3(0.2, 0.85, 1.0), wv * 0.7);
+		e = wv * 0.4;
+	} else if (th == 22) {
+		float wv2 = step(0.5, fract(P.x * 0.9 + step(0.5, fract(P.y * 1.5)) * 0.5));
+		c = mix(vec3(0.22, 0.13, 0.05), vec3(0.08, 0.3, 0.12), wv2) * (0.7 + 0.3 * smoothstep(0.0, 0.5, dd));
+		e = 0.05;
+	} else if (th == 23) {
+		float sm = smoothstep(0.05, 0.0, abs(dd - 0.5));
+		c = vec3(0.02, 0.03, 0.08) * (0.7 + 0.5 * smoothstep(0.0, 0.5, dd));
+		c = mix(c, vec3(0.2, 0.6, 1.0), sm * (0.6 + 0.4 * sin(t * 6.0 + P.x)));
+		e = sm * 0.6;
 	} else {
 		float h = fract(P.x * 0.08 + P.y * 0.25 - t * 0.25);
 		c = mix(vec3(0.95), hue(h), 0.75) * (0.7 + 0.3 * tri(P.x * 0.6 + P.y * 0.3));

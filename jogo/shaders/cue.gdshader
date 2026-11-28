@@ -114,6 +114,25 @@ void fragment() {
 			float crack = smoothstep(0.05, 0.0, abs(n - 0.5));
 			col = butt.rgb + butt2.rgb * crack * 1.9;
 			col += butt2.rgb * 0.12 * smoothstep(0.6, 1.0, n);
+		} else if (pat == 9) {
+			// mármore: veios finos sobre a cor base
+			float n = vnoise(vec2(u * 60.0, ny * 3.0)) * 0.6 + vnoise(vec2(u * 150.0, ny * 7.0)) * 0.3 + vnoise(vec2(u * 400.0, ny * 15.0)) * 0.1;
+			float vein = smoothstep(0.035, 0.0, abs(n - 0.5));
+			col = mix(butt.rgb, butt.rgb * 0.82, smoothstep(0.3, 0.7, n));
+			col = mix(col, butt2.rgb, vein * 0.85);
+			col = mix(col, accent.rgb, smoothstep(0.012, 0.0, abs(n - 0.62)) * 0.6);
+		} else if (pat == 10) {
+			// camuflado: manchas em 3 tons
+			float n1 = vnoise(vec2(u * 110.0, ny * 3.5));
+			float n2 = vnoise(vec2(u * 110.0 + 17.0, ny * 3.5 + 5.0));
+			col = butt.rgb;
+			col = mix(col, butt2.rgb, step(0.55, n1));
+			col = mix(col, accent.rgb, step(0.62, n2));
+		} else if (pat == 11) {
+			// fibra trançada brilhante (anéis inclinados com reflexo)
+			float bnd = fract(u * 70.0 + ny * 0.9);
+			col = mix(butt.rgb, butt2.rgb, smoothstep(0.35, 0.5, bnd) - smoothstep(0.85, 1.0, bnd));
+			col += accent.rgb * smoothstep(0.05, 0.0, abs(bnd - 0.42)) * 0.5;
 		} else {
 			vec3 rb = 0.55 + 0.45 * cos(6.2831 * (t * 1.2 + vec3(0.0, 0.33, 0.67)));
 			col = mix(butt.rgb, rb, 0.78);
