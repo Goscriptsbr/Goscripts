@@ -3116,6 +3116,10 @@ func net_offer_rejoin(m: Dictionary) -> void:
 		get_tree().create_timer(0.6).timeout.connect(net_offer_rejoin.bind(m))
 		return
 	var g := str(m.get("game", "sinuca"))
+	if int(m.get("seats", 2)) == 4:
+		# 2x2: com o app fechado a mesa de 4 se perdeu; só dá pra voltar se a internet caiu com o jogo aberto
+		net.rejoin_answer(false)
+		return
 	if g.begins_with("truco") and str(m.get("role", "")) == "host":
 		# a mesa de truco ficava no seu celular e se perdeu ao fechar o app: não tem como continuar
 		net.rejoin_answer(false)
@@ -3306,7 +3310,11 @@ func net_tick(delta: float) -> void:
 			if a9.begins_with("--killat=") and drop_test_t > float(a9.substr(9)):
 				print("TEST kill seat=", net_seat, " sum=", net_checksum())
 				get_tree().quit()
-	if net_auto and net.snaps >= 8 and st == St.AIM:
+	var hold := 0.0
+	for a8 in OS.get_cmdline_user_args():
+		if a8.begins_with("--hold="):
+			hold = float(a8.substr(7))
+	if net_auto and net.snaps >= 8 and st == St.AIM and opp_away_t <= 0.0 and not self_away and drop_test_t >= hold:
 		net_auto_t += delta
 		if net_auto_t > 1.5:
 			print("NET done snaps=", net.snaps)
@@ -3604,6 +3612,8 @@ func _ai_plan_ok() -> bool:
 func ai_update() -> void:
 	if mode == Mode.TRAIN or not cur_ai() or (paused and mode != Mode.ONLINE):
 		return
+	if mode == Mode.ONLINE and (opp_away_t > 0.0 or self_away):
+		return  # 2x2: alguém caiu, a IA também espera
 	ai_t += DT
 	ai_total += DT
 	# vigia: a IA nunca pode travar a partida. Passou de 14s sem tacar = tacada segura na hora

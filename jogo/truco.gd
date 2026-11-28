@@ -41,6 +41,8 @@ var busy := false
 var face_tex := {}
 # online: "" = contra IA, "host" = anfitrião (roda as regras), "guest" = convidado (só mostra e manda ações)
 var netmode := ""
+var _drop_done := false
+var _dbg_last := -1
 var names := ["Você", "Adversário"]
 var snap_t := 0.0
 var beat_t := 0.0
@@ -929,6 +931,14 @@ func _process(delta: float) -> void:
 	_layout()
 	queue_redraw()
 	if game.net_auto and netmode != "":
+		for a9 in OS.get_cmdline_user_args():  # teste de queda no truco
+			if a9.begins_with("--dropat=") and not _drop_done and t > float(a9.substr(9)):
+				_drop_done = true
+				print("TEST drop truco ", netmode, " placar=", score)
+				game.net.ws.close()
+		if int(t) % 10 == 0 and int(t) != _dbg_last:
+			_dbg_last = int(t)
+			print("TST ", netmode, " t=", int(t), " placar=", score, " mao=", results, " fase=", phase, " vez=", turn, " pausa=", net_paused())
 		_autoplay(delta)
 		if netmode == "host" and int(t) % 30 == 0 and int(t) != bw_last and int(t) > 0:
 			bw_last = int(t)

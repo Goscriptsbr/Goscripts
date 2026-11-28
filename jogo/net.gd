@@ -586,7 +586,7 @@ func _world_poll(delta: float) -> void:
 			retry_t = retry_wait
 		server_ok = false
 		queued = false
-		if relay != null and active and room_seats == 2 and game.net_match_live():
+		if relay != null and active and game.net_match_live():
 			# caiu no meio da partida: não acaba, tenta voltar (o servidor guarda a vaga)
 			away_mode = true
 			away_t = 0.0
@@ -915,8 +915,10 @@ func away_tick(delta: float) -> void:
 
 # quem voltou pede o estado da partida para quem ficou (quem ficou tem a partida certinha)
 func ask_state() -> void:
-	var other := 2 if my_peer == 1 else 1
-	r_need_state.rpc_id(other)
+	if my_peer == 1:
+		r_need_state.rpc()  # anfitrião voltando: qualquer um que ficou manda (no 2x2 respondem todos, é igual)
+	else:
+		r_need_state.rpc_id(1)
 
 
 @rpc("any_peer", "call_remote", "reliable")

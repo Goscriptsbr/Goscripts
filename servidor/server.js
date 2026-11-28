@@ -813,7 +813,7 @@ function onMsg(c, op, payload) {
       const aw = awayIdx.get(code);
       if (aw && aw.room.members.length) {
         const opp = aw.room.members[0];
-        sendJ(c, { t: "can_rejoin", game: aw.room.game, role: aw.peer === 1 ? "host" : "guest", name: opp ? opp.name : "", secs: Math.max(1, Math.round((aw.until - Date.now()) / 1000)) });
+        sendJ(c, { t: "can_rejoin", seats: aw.room.seats, game: aw.room.game, role: aw.peer === 1 ? "host" : "guest", name: opp ? opp.name : "", secs: Math.max(1, Math.round((aw.until - Date.now()) / 1000)) });
       }
       const box = mailbox.get(code);
       if (box) {
@@ -1521,7 +1521,7 @@ const AWAY_MS = 30000;
 const awayIdx = new Map(); // code -> { room, peer, name, until, timer }
 function goAway(c) {
   const r = c.room;
-  if (!r || !c.code || r.tour || r.seats !== 2) return false;
+  if (!r || !c.code || r.tour) return false; // 1x1 e 2x2
   const others = r.members.filter((p) => p !== c && !p.socket.destroyed);
   if (!others.length) return false;
   r.members = r.members.filter((p) => p !== c);
