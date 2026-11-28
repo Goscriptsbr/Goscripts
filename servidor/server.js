@@ -174,13 +174,15 @@ function ecoDay(eco) {
 }
 // devoluções feitas à mão (quando um bug tirou moedas de alguém): código -> saldo mínimo, aplicado uma vez
 const ECO_GRANTS = {
-  LP34RB: { id: "g20261121", coins: 200000 }, // dono do jogo (devolução do bug das moedas de 21/11)
+  // dono do jogo: 21/11 devolução do bug das moedas (já aplicada); 28/11 presente de +200 mil
+  LP34RB: { id: "g20261128", add: 200000, msg: "Você ganhou +200.000 moedas!" },
 };
 function ecoGrant(code, eco) {
   const g = ECO_GRANTS[code];
   if (!g || (eco.grants || []).includes(g.id)) return false;
   eco.grants = (eco.grants || []).concat([g.id]);
   if (g.coins && eco.coins < g.coins) eco.coins = g.coins;
+  if (g.add) eco.coins = (eco.coins || 0) + g.add; // presente: soma ao saldo (uma vez)
   if (g.grana && eco.grana < g.grana) eco.grana = g.grana;
   return true;
 }
@@ -259,7 +261,7 @@ function ecoMsg(c, m) {
     const granted = ecoGrant(code, eco);
     await putSave(code, { tok: m.tok, eco });
     c.coins = eco.coins;
-    if (granted) sendJ(c, { t: "toast", msg: "Suas moedas foram devolvidas!" });
+    if (granted) sendJ(c, { t: "toast", msg: (ECO_GRANTS[code] || {}).msg || "Suas moedas foram devolvidas!" });
     sendJ(c, { t: "eco_r", seq: eco.seq, coins: eco.coins, grana: eco.grana, rej, migrated });
   });
 }
