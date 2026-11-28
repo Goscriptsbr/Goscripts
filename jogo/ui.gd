@@ -698,6 +698,21 @@ func _build_main() -> void:
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s.add_child(bg)
+	# luz do abajur, poeira e bolinhas de luz (shader leve) + escurecido nas bordas
+	var vig := ColorRect.new()
+	vig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vm := ShaderMaterial.new()
+	vm.shader = load("res://shaders/vignette.gdshader")
+	vig.material = vm
+	s.add_child(vig)
+	var lamp := ColorRect.new()
+	lamp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lm := ShaderMaterial.new()
+	lm.shader = load("res://shaders/menu_fx.gdshader")
+	lamp.material = lm
+	s.add_child(lamp)
 	var shift := -(CARD_W + 40.0 - RAIL_W) / 2.0
 	# logo
 	var tt := Control.new()
@@ -715,7 +730,19 @@ func _build_main() -> void:
 		tt.draw_colored_polygon(PackedVector2Array([rb.end + Vector2(18, -27), rb.end + Vector2(0, -27), rb.end + Vector2(0, -4), rb.end + Vector2(18, -4), rb.end + Vector2(9, -16)]), Color("7a1820"))
 		tt.draw_style_box(sbox(Color("c0303a"), 6, Color("f4c542"), 2), rb)
 		tt.draw_string(f, Vector2(rb.position.x, rb.position.y + 23), "SINUCA  &  TRUCO", HORIZONTAL_ALIGNMENT_CENTER, rb.size.x, 18, Color.WHITE)
+		# brilho que passa pelas letras de tempos em tempos
+		var gt := fmod(fx_t, 5.0) / 1.1
+		if gt < 1.0:
+			var gx := lerpf(w / 2.0 - 205.0, w / 2.0 + 205.0, gt)
+			var gy := 30.0 + 10.0 * sin(gt * PI)
+			var ga := sin(gt * PI)
+			var gs := 16.0 * ga
+			tt.draw_circle(Vector2(gx, gy), gs * 0.9, Color(1, 0.95, 0.7, 0.25 * ga))
+			tt.draw_line(Vector2(gx - gs * 1.6, gy), Vector2(gx + gs * 1.6, gy), Color(1, 1, 0.9, 0.9 * ga), 2.5)
+			tt.draw_line(Vector2(gx, gy - gs * 1.6), Vector2(gx, gy + gs * 1.6), Color(1, 1, 0.9, 0.9 * ga), 2.5)
+			tt.draw_circle(Vector2(gx, gy), gs * 0.25, Color(1, 1, 1, ga))
 	tt.draw.connect(tf)
+	hero_nodes.append(tt)
 	s.add_child(tt)
 	tt.anchor_left = 0.5
 	tt.anchor_right = 0.5
@@ -876,6 +903,11 @@ func hero_btn(title: String, sub: String, img: String, glow: Color, sz: Vector2 
 		c.draw_colored_polygon(PackedVector2Array([pc + Vector2(-7, -11) * ts, pc + Vector2(12, 0) * ts, pc + Vector2(-7, 11) * ts]), Color.WHITE))
 	b.add_child(c)
 	hero_nodes.append(c)
+	var shm := ShaderMaterial.new()
+	shm.shader = load("res://shaders/shine.gdshader")
+	shm.set_shader_parameter("size", sz)
+	shm.set_shader_parameter("offset", float(hero_nodes.size()) * 1.3)
+	c.material = shm
 	b.mouse_entered.connect(func(): create_tween().tween_property(b, "scale", Vector2(1.04, 1.04), 0.12))
 	b.mouse_exited.connect(func(): create_tween().tween_property(b, "scale", Vector2.ONE, 0.12))
 	b.button_down.connect(func(): create_tween().tween_property(b, "scale", Vector2(0.96, 0.96), 0.06))
