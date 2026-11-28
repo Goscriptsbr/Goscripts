@@ -713,6 +713,27 @@ func _build_main() -> void:
 	lm.shader = load("res://shaders/menu_fx.gdshader")
 	lamp.material = lm
 	s.add_child(lamp)
+	# bolinhas de luz desfocadas subindo devagar (desenhadas aqui: bem mais leve que no shader)
+	var bok := Control.new()
+	bok.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bok.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bok.draw.connect(func():
+		var sz := bok.size
+		for i in 12:
+			var fi := float(i)
+			var h1 := fposmod(sin(fi * 91.7) * 43758.5453, 1.0)
+			var h2 := fposmod(sin((fi + 7.0) * 91.7) * 43758.5453, 1.0)
+			var h3 := fposmod(sin((fi + 11.0) * 91.7) * 43758.5453, 1.0)
+			var h4 := fposmod(sin((fi + 19.0) * 91.7) * 43758.5453, 1.0)
+			var sp := 0.012 + 0.02 * fposmod(sin((fi + 3.0) * 91.7) * 43758.5453, 1.0)
+			var p := Vector2((h1 + 0.03 * sin(fx_t * 0.3 + fi)) * sz.x, fposmod(1.0 - h2 - fx_t * sp, 1.0) * sz.y)
+			var r := (0.025 + 0.05 * h3) * sz.y
+			var a := (0.5 + 0.5 * sin(fx_t * 0.8 + fi * 2.0)) * 0.10
+			var col := Color(1.0, 0.75, 0.3) if h4 < 0.6 else Color(0.3, 0.9, 0.8)
+			bok.draw_circle(p, r, Color(col.r, col.g, col.b, a * 0.5))
+			bok.draw_circle(p, r * 0.75, Color(col.r, col.g, col.b, a * 0.6)))
+	s.add_child(bok)
+	hero_nodes.append(bok)
 	var shift := -(CARD_W + 40.0 - RAIL_W) / 2.0
 	# logo
 	var tt := Control.new()
@@ -3936,12 +3957,69 @@ func _stat_row(label: String, val: float) -> Control:
 	return c
 
 
+# cache das abas da loja: trocar de aba não remonta os cartões (só remonta se algo mudou:
+# moedas, diamantes, itens comprados ou o que está em uso)
+var _shop_cache := {}      # aba -> {"sig": String, "nodes": Array, "fx": Array}
+var _shop_cur_key := ""
+var _shop_cur_done := false
+var _shop_cur_sig := ""
+
+
+func _shop_sig() -> String:
+	var sv: Dictionary = game.save
+	return "%d|%d|%d|%s|%s|%s|%s|%s" % [int(sv.coins), int(sv.get("grana", 0)), (sv.owned as Array).size(), str(sv.cue), str(sv.felt), str(sv.get("deck", "")), str(sv.get("wfx", "")), str(sv.get("rail", ""))]
+
+
+func _shop_stash() -> void:
+	# guarda os cartões da aba atual escondidos (continuam na árvore: mostrar de novo é instantâneo)
+	var kids: Array = []
+	for c in shop_row.get_children():
+		if c.visible and not c.is_queued_for_deletion():
+			kids.append(c)
+	if _shop_cur_key != "" and _shop_cur_done and not kids.is_empty():
+		var old: Dictionary = _shop_cache.get(_shop_cur_key, {})
+		for n in old.get("nodes", []):
+			if is_instance_valid(n) and not kids.has(n):
+				n.queue_free()
+		for c in kids:
+			c.visible = false
+		_shop_cache[_shop_cur_key] = {"sig": _shop_cur_sig, "nodes": kids, "fx": fx_nodes.duplicate()}
+	else:
+		for c in kids:
+			c.queue_free()
+	_shop_cur_key = ""
+	_shop_cur_done = false
+
+
 func _shop_refresh() -> void:
 	_shop_tok += 1
 	var tok := _shop_tok
+	_shop_stash()
 	fx_nodes.clear()
-	for c in shop_row.get_children():
-		c.queue_free()
+	var key := shop_tab + ("/" + inv_sub if shop_tab == "inv" else "")
+	var cached: Dictionary = _shop_cache.get(key, {})
+	if not cached.is_empty():
+		_shop_cache.erase(key)
+		var all_ok := true
+		for n in cached.nodes:
+			if not is_instance_valid(n) or n.is_queued_for_deletion():
+				all_ok = false
+		if all_ok and str(cached.sig) == _shop_sig():
+			for n in cached.nodes:
+				n.visible = true
+			for n in cached.fx:
+				if is_instance_valid(n):
+					fx_nodes.append(n)
+			_shop_cur_key = key
+			_shop_cur_sig = str(cached.sig)
+			_shop_cur_done = true
+			return
+		for n in cached.nodes:
+			if is_instance_valid(n):
+				n.queue_free()
+	if shop_tab != "pack" and not (shop_tab == "inv" and inv_sub == "gift"):
+		_shop_cur_key = key
+		_shop_cur_sig = _shop_sig()
 	var items: Array = []
 	var owned_l: Array = game.save.owned
 	if shop_tab == "pack":
@@ -3967,12 +4045,13 @@ func _shop_refresh() -> void:
 		el.custom_minimum_size = Vector2(1100, 380)
 		el.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		shop_row.add_child(el)
+		_shop_cur_done = true
 		return
 	var built := 0
 	for it in items:
 		# monta os cartões aos poucos (os primeiros na hora, o resto alguns por quadro) para não engasgar
 		built += 1
-		if built > 6 and built % 4 == 3:
+		if built > 5 and built % 2 == 0:
 			await get_tree().process_frame
 			if tok != _shop_tok or not is_instance_valid(shop_row):
 				return
@@ -4056,6 +4135,8 @@ func _shop_refresh() -> void:
 			btn = mk_btn("COMPRAR  %d" % it.price, 184, 56, GOLD if game.save.coins >= it.price else RED, 22)
 			btn.pressed.connect(_buy.bind(it.id, it.price))
 		vb.add_child(btn)
+	if tok == _shop_tok:
+		_shop_cur_done = true
 
 
 # miniatura de mesa: a mesa de verdade em escala pequena (mesmo pano, madeira, caçapas com prata e luz na madeira)
