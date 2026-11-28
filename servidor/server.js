@@ -1723,6 +1723,11 @@ setInterval(() => refreshApk(0), 10 * 60 * 1000);
 const server = http.createServer((req, res) => {
   if (req.url.startsWith("/apk")) {
     const v = versionFile();
+    // o APK sai direto do GitHub (redireciona): cada download por aqui gastava ~50 MB da banda do Render
+    if (v.apk && !process.env.APK_PROXY) {
+      res.writeHead(302, { Location: v.apk, "Cache-Control": "no-store" });
+      return res.end();
+    }
     if (apkReady && apkReady === v.apk && fs.existsSync(APK_FILE)) {
       const size = fs.statSync(APK_FILE).size;
       res.writeHead(200, {
