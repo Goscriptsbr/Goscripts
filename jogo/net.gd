@@ -901,7 +901,7 @@ func rejoin_answer(yes: bool) -> void:
 func away_tick(delta: float) -> void:
 	if away_mode:
 		away_t += delta
-		if away_t > 75.0:
+		if away_t > float(game.NET_AWAY_S) + 15.0:
 			# passou do tempo que o servidor guarda a vaga
 			away_mode = false
 			_drop_relay()

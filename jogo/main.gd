@@ -39,6 +39,7 @@ const PACKS := [
 	{"id": "pk_prata", "name": "Pacote Prata", "price": 1200, "grana": 0, "tier": 1, "tag": "Chance de item raro", "col": Color("c9d3dd")},
 	{"id": "pk_ouro", "name": "Pacote Ouro", "price": 0, "grana": 25, "tier": 2, "tag": "Item garantido (os melhores são raros)", "col": Color("ffd34a")},
 ]
+const NET_AWAY_S := 30  # segundos que a vaga fica guardada quando alguém cai (igual ao servidor)
 const APP_VERSION := 118  # sobe a cada APK novo (igual ao versao.json do servidor)
 const DT := 1.0 / 240.0
 const MAXV := 1750.0
@@ -3093,15 +3094,11 @@ func net_match_live() -> bool:
 
 func net_self_away(on: bool) -> void:
 	self_away = on
-	if on and _truco_net() != null:
-		ui.say("Sua internet caiu. Tentando voltar para a partida...", 5.0)
 
 
 func net_opp_away(nm: String, secs: int) -> void:
 	opp_away_name = nm if nm != "" else net_peer_name
 	opp_away_t = float(secs)
-	if _truco_net() != null:
-		ui.say("%s caiu. Esperando voltar (até %ds)..." % [opp_away_name, secs], 5.0)
 
 
 func net_opp_back(nm: String) -> void:
@@ -4734,14 +4731,17 @@ func _draw_hud() -> void:
 				vcol = Color("4aa3ff")
 			elif mode == Mode.TWO:
 				vsub = String(players[turn])
-			_turn_banner(vtxt, vsub, vcol, cx, al)
-	if msg_t > 0.0 and st != St.OVER:
+			if not (mode == Mode.ONLINE and (self_away or opp_away_t > 0.0)):
+				_turn_banner(vtxt, vsub, vcol, cx, al)
+	var net_pause: bool = mode == Mode.ONLINE and st != St.OVER and (self_away or opp_away_t > 0.0)
+	if msg_t > 0.0 and st != St.OVER and not net_pause:
 		hud_card(msg, cx, 104, msg_kind(msg), clampf(msg_t * 3.0, 0.0, 1.0))
-	if mode == Mode.ONLINE and st != St.OVER:
+	if net_pause:
+		# partida pausada: aviso pequeno no alto (no lugar das mensagens), sem tampar a mesa
 		if self_away:
-			hud_card("Sua internet caiu. Voltando para a partida... (%ds)" % maxi(0, 60 - int(net.away_t)), cx, 300, "err", 1.0, 24)
-		elif opp_away_t > 0.0:
-			hud_card("%s caiu da conexão. Esperando voltar... %ds" % [opp_away_name, int(ceil(opp_away_t))], cx, 300, "warn", 1.0, 24)
+			hud_card("PARTIDA PAUSADA  •  Sua internet caiu, voltando... %ds" % maxi(0, NET_AWAY_S - int(net.away_t)), cx, 104, "err", 1.0, 20)
+		else:
+			hud_card("PARTIDA PAUSADA  •  %s caiu da conexão  •  %ds" % [opp_away_name, int(ceil(opp_away_t))], cx, 104, "warn", 1.0, 20)
 	if mode == Mode.ONLINE and net_wait_t > 3.0 and st == St.ROLL:
 		# a tacada já parou aqui, mas o resultado vem do anfitrião: deixa claro que é a conexão dele
 		var hn: String = str(seat_names[0]) if net4 and seat_names.size() > 0 else str(players[0])

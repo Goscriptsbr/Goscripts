@@ -744,6 +744,8 @@ func _quit() -> void:
 
 # ---------------------------------------------------------------- ações (local ou pela rede)
 func act_play(i: int) -> void:
+	if net_paused():
+		return
 	if netmode == "guest":
 		game.net.send_tact({"a": "play", "i": i, "h": hidden_next})
 		hidden_next = false
@@ -752,6 +754,8 @@ func act_play(i: int) -> void:
 
 
 func act_ask() -> void:
+	if net_paused():
+		return
 	game.mission_event("truco_call", 1)
 	if netmode == "guest":
 		game.net.send_tact({"a": "ask"})
@@ -760,6 +764,8 @@ func act_ask() -> void:
 
 
 func act_respond(c: String) -> void:
+	if net_paused():
+		return
 	_close_modal()
 	if netmode == "guest":
 		game.net.send_tact({"a": "resp", "c": c})
@@ -768,6 +774,8 @@ func act_respond(c: String) -> void:
 
 
 func act_onze(c: String) -> void:
+	if net_paused():
+		return
 	_close_modal()
 	if netmode == "guest":
 		game.net.send_tact({"a": "onze", "c": c})
@@ -1002,8 +1010,13 @@ func waiting_seat() -> int:
 	return -1
 
 
+# online: alguém caiu da conexão -> a partida fica pausada (relógio parado, ninguém joga) até voltar
+func net_paused() -> bool:
+	return netmode != "" and game.mode == game.Mode.ONLINE and (game.self_away or game.opp_away_t > 0.0)
+
+
 func _tick_timer(delta: float) -> void:
-	if sim:
+	if sim or net_paused():
 		return
 	if tut:
 		tl = 20.0   # no tutorial o relógio não corre (dá tempo de ler)
@@ -1159,6 +1172,8 @@ func _draw() -> void:
 		draw_card_on(self, r, mine[i], not ferro, my_turn)
 	if my_turn:
 		var tt := "SUA VEZ  •  %ds" % int(ceil(tl)) + ("   (vai ENCOBERTA)" if hidden_next else "")
+		if net_paused():
+			tt = "SUA VEZ  •  pausada"
 		var bw2 := 360.0
 		draw_style_box(ui.sbox(Color(0, 0, 0, 0.5), 14), Rect2(w / 2.0 - bw2 / 2.0, h - 262, bw2, 34))
 		draw_rect(Rect2(w / 2.0 - bw2 / 2.0 + 8, h - 234, (bw2 - 16) * frac, 4), Color("3ddc84") if frac > 0.5 else (Color("ffb020") if frac > 0.25 else Color("ff4040")))
@@ -1172,11 +1187,34 @@ func _draw() -> void:
 		var bw := 230.0 * sc
 		draw_style_box(ui.sbox(Color("ffe066"), 22, Color("c0392b"), 4, 8), Rect2(bp - Vector2(bw / 2.0, 34 * sc), Vector2(bw, 60 * sc)))
 		draw_string(f, bp - Vector2(bw / 2.0, -10 * sc), b.txt, HORIZONTAL_ALIGNMENT_CENTER, bw, int(34 * sc), Color("8a1010"))
+	if net_paused():
+		_draw_pause(w, f)
 	if msg_t > 0.0:
 		var a := clampf(msg_t, 0.0, 1.0)
 		var mr := Rect2(w - 300, 244, 280, 74)
 		draw_style_box(ui.sbox(Color(0, 0, 0, 0.6 * a), 14, Color(0.96, 0.77, 0.26, 0.5 * a), 2), mr)
 		draw_multiline_string(f, mr.position + Vector2(12, 26), msg, HORIZONTAL_ALIGNMENT_CENTER, mr.size.x - 24, 17, 3, Color(1, 1, 1, a))
+
+
+# aviso de pausa: faixa pequena no alto, à direita do placar (não tampa as cartas da mesa)
+func _draw_pause(w: float, f: Font) -> void:
+	var txt := ""
+	var col := Color("ffb020")
+	if game.self_away:
+		txt = "Sua internet caiu, voltando... %ds" % maxi(0, game.NET_AWAY_S - int(game.net.away_t))
+		col = Color("e5484d")
+	else:
+		txt = "%s caiu da conexão  •  %ds" % [game.opp_away_name, int(ceil(game.opp_away_t))]
+	var bw := 400.0
+	var r := Rect2(w - bw - 18.0, 150.0, bw, 62.0)  # à direita, abaixo do adversário e do SAIR
+	draw_style_box(ui.sbox(Color(0.03, 0.05, 0.08, 0.92), 18, col, 3, 10), r)
+	# ícone de pausa
+	var ic := r.position + Vector2(34, 31)
+	draw_circle(ic, 19, col.darkened(0.35))
+	draw_rect(Rect2(ic.x - 8, ic.y - 9, 6, 18), Color.WHITE)
+	draw_rect(Rect2(ic.x + 2, ic.y - 9, 6, 18), Color.WHITE)
+	draw_string(f, Vector2(r.position.x + 62, r.position.y + 27), "PARTIDA PAUSADA", HORIZONTAL_ALIGNMENT_LEFT, bw - 72, 19, col.lightened(0.3))
+	draw_string(f, Vector2(r.position.x + 62, r.position.y + 51), txt, HORIZONTAL_ALIGNMENT_LEFT, bw - 72, 17, Color.WHITE)
 
 
 func _suit(ci: CanvasItem, c: Vector2, sz: float, s: int, col: Color) -> void:
@@ -1226,7 +1264,7 @@ func _gui_input(e: InputEvent) -> void:
 		pos = e.position
 	else:
 		return
-	if phase != "play" or turn != 0 or modal.visible:
+	if phase != "play" or turn != 0 or modal.visible or net_paused():
 		return
 	var mine: Array = hands[0]
 	for i in mine.size():

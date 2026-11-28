@@ -1517,7 +1517,7 @@ function relay(c, payload) {
 // Quem cai (internet, app fechado sem querer) tem a vaga guardada por AWAY_MS. O outro fica esperando
 // ("Fulano caiu, esperando voltar"). Se voltar a tempo, o jogo pergunta se quer voltar à partida e
 // ele entra de novo no mesmo lugar; se não voltar, a partida acaba como antes (quem ficou ganha).
-const AWAY_MS = 60000;
+const AWAY_MS = 30000;
 const awayIdx = new Map(); // code -> { room, peer, name, until, timer }
 function goAway(c) {
   const r = c.room;
