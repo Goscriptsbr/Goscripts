@@ -648,7 +648,7 @@ function pushTo(code, kind, title, text, from, data) {
   const who = ((players.get(code) || {}).name || code);
   if (!FCM_SA) { pushDiag(from, "servidor sem chave do Firebase"); return false; }
   const pl = players.get(code);
-  if (!pl || !pl.push) { pushDiag(from, who + " ainda não registrou o celular (precisa abrir a versão 121 e permitir notificações)"); return false; }
+  if (!pl || !pl.push) { if (from === OWNER_CODE) pushDiag(from, who + " ainda não registrou o celular (precisa estar na versão nova e ter aberto o jogo)"); return false; }
   if (from && Array.isArray(pl.blk) && pl.blk.includes(from)) return false;
   const c = clients.get(code);
   if (c && !c.bg) { pushDiag(from, who + " está com o jogo aberto: aviso só dentro do jogo"); return false; }
