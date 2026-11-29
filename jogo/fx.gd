@@ -108,6 +108,8 @@ static func draw(cn, ca, kind: String, t: float, ang: float, sc: float) -> void:
 			_infinity(cn, ca, t, ax, pp, sc)
 		"heart":
 			_heart(cn, ca, t, ax, pp, sc)
+		"natal":
+			_natal(cn, ca, t, ax, pp, sc)
 		"soccer":
 			_soccer(cn, ca, t, ax, pp, sc)
 		"bluefire":
@@ -918,3 +920,31 @@ static func _bluefire(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> 
 		var life2 := fposmod(t * 0.8 + float(i) / 8.0, 1.0)
 		var p2 := pt(ax, pp, sc, 10.0 + life2 * 75.0, (hsh(float(i) * 9.1) - 0.5) * 40.0)
 		sparkle(ca, p2, (1.0 + (1.0 - life2) * 2.0) * sc, Color(0.6, 0.85, 1.0, 0.9 * (1.0 - life2)))
+
+
+static func _natal(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
+	# BENGALA DE NATAL: estrela dourada girando na ponta, bolinhas de enfeite e neve caindo
+	var c := pt(ax, pp, sc, 22.0, 0.0)
+	ca.draw_circle(c, 26.0 * sc, Color(1.0, 0.85, 0.3, 0.12))
+	var st := PackedVector2Array()
+	for j in 10:
+		var a := -t * 1.2 + float(j) * TAU / 10.0
+		var r := (14.0 if j % 2 == 0 else 6.0) * sc
+		st.append(c + (ax * cos(a) + pp * sin(a)) * r)
+	cn.draw_colored_polygon(st, Color("ffd34a"))
+	var sto := st.duplicate()
+	sto.append(st[0])
+	ca.draw_polyline(sto, Color(1, 1, 0.8, 0.9), 1.5 * sc)
+	ca.draw_circle(c, 4.0 * sc, Color(1, 1, 1, 0.8))
+	var cols := [Color("e8343c"), Color("2fae5a"), Color("ffd34a"), Color("3bb0ff")]
+	for i in 4:
+		var a2 := t * 0.9 + float(i) * TAU / 4.0
+		var o := c + (ax * cos(a2) + pp * sin(a2)) * 24.0 * sc
+		cn.draw_circle(o, 4.5 * sc, cols[i])
+		cn.draw_circle(o - (ax + pp) * 1.3 * sc, 1.4 * sc, Color(1, 1, 1, 0.8))
+	for i in 10:
+		var life := fposmod(t * 0.35 + float(i) / 10.0, 1.0)
+		var p := pt(ax, pp, sc, 8.0 + life * 70.0, (hsh(float(i) * 4.3) - 0.5) * 44.0 + sin(t * 2.0 + float(i)) * 4.0)
+		var rr := (1.5 + 1.5 * hsh(float(i))) * sc
+		ca.draw_circle(p, rr * 2.0, Color(1, 1, 1, 0.2 * (1.0 - life)))
+		cn.draw_circle(p, rr, Color(1, 1, 1, 0.9 * (1.0 - life)))

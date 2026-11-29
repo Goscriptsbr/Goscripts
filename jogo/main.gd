@@ -41,6 +41,7 @@ const WFX := [
 	{"id": "wf_aurora", "wfx": "aurora", "name": "Aurora Boreal", "price": 2400, "tag": "Cortinas de luz no céu"},
 	{"id": "wf_diamantes", "wfx": "diamantes", "name": "Explosão de Diamantes", "price": 2800, "tag": "Diamantes estourando e brilhando"},
 	{"id": "wf_dragao", "wfx": "dragao", "name": "Dragão de Fogo", "price": 3500, "tag": "Um dragão de fogo cruza a tela"},
+	{"id": "wf_natal", "wfx": "natal", "name": "Trenó do Papai Noel", "price": 3500, "event": "natal26", "tag": "Neve, presentes e o trenó voando"},
 	{"id": "wf_trofeu", "wfx": "trofeu", "name": "Troféu de Campeão", "price": 4000, "tag": "Troféu dourado com raios de luz"},
 ]
 # pacotes surpresa
@@ -49,6 +50,10 @@ const PACKS := [
 	{"id": "pk_prata", "name": "Pacote Prata", "price": 1200, "grana": 0, "tier": 1, "tag": "Chance de item raro", "col": Color("c9d3dd")},
 	{"id": "pk_ouro", "name": "Pacote Ouro", "price": 0, "grana": 25, "tier": 2, "tag": "Item garantido (os melhores são raros)", "col": Color("ffd34a")},
 ]
+# evento por tempo limitado: itens só podem ser comprados enquanto ele está ativo (moedas ou Grana)
+const EVENT := {"id": "natal26", "name": "NATAL MÁGICO", "start": "2026-11-29", "end": "2027-01-06",
+	"items": ["ev_bengala", "ev_noite_feliz", "rb_natal", "wf_natal"], "kit": 15000, "kit_grana": 150,
+	"col": Color("e8343c"), "col2": Color("2fae5a")}
 const NET_AWAY_S := 30  # segundos que a vaga fica guardada quando alguém cai (igual ao servidor)
 const APP_VERSION := 118  # sobe a cada APK novo (igual ao versao.json do servidor)
 const DT := 1.0 / 240.0
@@ -96,6 +101,7 @@ const FELTS := [
 	{"id": "aurora_m", "name": "Aurora Boreal", "price": 2000, "light": Color("0f3a40"), "dark": Color("020c14"), "pat": 2, "accent": Color("6affc8"), "accent2": Color("8a7aff"), "anim": "aurora", "rail": "rb_piano", "tag": "Luzes do norte dançando"},
 	{"id": "matrix_m", "name": "Matrix", "price": 2000, "light": Color("06200e"), "dark": Color("010603"), "pat": 1, "accent": Color("1aff6a"), "accent2": Color("caffd8"), "anim": "matrix", "rail": "rb_piano", "tag": "Chuva de código verde"},
 	{"id": "lava_m", "name": "Lava Viva", "price": 2200, "light": Color("3a0c06"), "dark": Color("0c0302"), "pat": 12, "accent": Color("ff7a1a"), "accent2": Color("c4200c"), "rail": "rb_fogo", "tag": "Pano de brasa, madeira em chamas"},
+	{"id": "ev_noite_feliz", "name": "Noite Feliz", "price": 6500, "event": "natal26", "light": Color("a01428"), "dark": Color("32040c"), "pat": 13, "accent": Color("ffffff"), "accent2": Color("ffd34a"), "anim": "snow", "rail": "rb_natal", "rare": "EVENTO", "tag": "Neve caindo na mesa de Natal"},
 	{"id": "sakura_m", "name": "Sakura", "price": 2200, "light": Color("d9809a"), "dark": Color("6a2440"), "pat": 0, "anim": "sakura", "rail": "rb_marfim", "tag": "Pétalas de cerejeira caindo"},
 	{"id": "mar_m", "name": "Fundo do Mar", "price": 2400, "light": Color("0a6a8a"), "dark": Color("02203a"), "pat": 9, "accent": Color("9ff6ff"), "accent2": Color("0a3f66"), "anim": "sea", "rail": "rb_azul", "tag": "Bolhas e luz do mar"},
 	{"id": "tempest_m", "name": "Tempestade", "price": 2600, "light": Color("2a3040"), "dark": Color("080a10"), "pat": 0, "rail": "rb_raio", "tag": "Raios correndo na madeira"},
@@ -117,6 +123,7 @@ const RAILS := [
 	{"id": "rb_gelo", "name": "Gelo Eterno", "price": 2500, "c1": Color("d8f3ff"), "c2": Color("5a9ccc"), "trim": Color("ffffff"), "mat": 1, "edge": "ice", "tag": "Brilho gelado na borda"},
 	{"id": "rb_neon", "name": "Neon Arco-Íris", "price": 2500, "c1": Color("1e1e2a"), "c2": Color("050508"), "trim": Color("ff4fd8"), "mat": 1, "edge": "rainbow", "tag": "Luzes coloridas correndo"},
 	{"id": "rb_raio", "name": "Elétrica", "price": 3000, "c1": Color("18223e"), "c2": Color("04060e"), "trim": Color("6fe3ff"), "mat": 3, "edge": "electric", "tag": "Raios estalando na borda"},
+	{"id": "rb_natal", "name": "Pisca-Pisca", "price": 2500, "event": "natal26", "c1": Color("1f5a2c"), "c2": Color("0a2a12"), "trim": Color("ffd34a"), "mat": 1, "edge": "natal", "tag": "Luzinhas de Natal piscando na madeira"},
 	{"id": "rb_bronze", "name": "Bronze Antigo", "price": 0, "pass": 15, "c1": Color("c88a4a"), "c2": Color("5a3412"), "trim": Color("ffd9a0"), "mat": 2, "tag": "Exclusiva do Passe"},
 	{"id": "rb_esmeralda", "name": "Esmeralda e Ouro", "price": 0, "pass": 45, "c1": Color("1f7a4c"), "c2": Color("06301c"), "trim": Color("e3b341"), "mat": 1, "tag": "Exclusiva do Passe"},
 	{"id": "rb_platina", "name": "Platina", "price": 0, "pass": 75, "c1": Color("e6e9ee"), "c2": Color("7d8590"), "trim": Color("ffffff"), "mat": 2, "edge": "ice", "tag": "Exclusiva do Passe"},
@@ -137,6 +144,8 @@ const CUES := [
 	{"id": "imperador", "name": "Imperador", "price": 0, "pass": 100, "theme": 10, "glow": Color("ffc93c"), "shaft": Color("fbf3dc"), "butt": Color("2a0a3a"), "butt2": Color("e3b341"), "accent": Color("fff2a6"), "ring": Color("ffd34a"), "wrap": Color("140620"), "pat": 5, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 5, "fx": "crown", "rare": "MÍTICO"},
 	{"id": "safira", "name": "Safira", "price": 0, "pass": 25, "shaft": Color("eef2fa"), "butt": Color("0b2a6e"), "butt2": Color("3d7bff"), "accent": Color("ffffff"), "ring": Color("c8d6ff"), "wrap": Color("061433"), "pat": 2, "aim": 3, "pow": 3, "prec": 4, "spin": 3, "fx": "ice"},
 	{"id": "fenix", "name": "Fênix", "price": 0, "pass": 55, "shaft": Color("f6e7c8"), "butt": Color("5a0a00"), "butt2": Color("ff7a1a"), "accent": Color("ffe08a"), "ring": Color("ffb347"), "wrap": Color("1c0602"), "pat": 2, "shine": 1, "aim": 4, "pow": 5, "prec": 4, "spin": 4, "fx": "dragon", "rare": "ÉPICO"},
+	{"id": "gelo_eterno", "name": "Gelo Eterno", "price": 0, "pass": 80, "shaft": Color("f2fbff"), "butt": Color("0c3a6a"), "butt2": Color("bff0ff"), "accent": Color("ffffff"), "ring": Color("dff6ff"), "wrap": Color("041424"), "pat": 6, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 4, "fx": "ice", "rare": "LENDÁRIO"},
+	{"id": "nebulosa", "name": "Nebulosa", "price": 0, "pass": 90, "shaft": Color("f6f0ff"), "butt": Color("2a0a4a"), "butt2": Color("ff6ad5"), "accent": Color("7fe3ff"), "ring": Color("e0c8ff"), "wrap": Color("0e0418"), "pat": 8, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 5, "fx": "galaxy", "rare": "MÍTICO"},
 	{"id": "obsidiana", "name": "Obsidiana", "price": 0, "pass": 85, "shaft": Color("ece8e0"), "butt": Color("0a0a0c"), "butt2": Color("7a3dff"), "accent": Color("e6d8ff"), "ring": Color("b48cff"), "wrap": Color("050508"), "pat": 3, "shine": 1, "aim": 5, "pow": 4, "prec": 5, "spin": 5, "fx": "arc", "rare": "LENDÁRIO"},
 	{"id": "pedro", "name": "Taco do Pedro", "price": 900, "theme": 8, "glow": Color("3df0ff"), "shaft": Color("f3efe2"), "butt": Color("0d2a24"), "accent": Color("ffffff"), "ring": Color("ffd34a"), "wrap": Color("0d2a24"), "pat": 0, "aim": 3, "pow": 3, "prec": 3, "spin": 3, "fx": "math", "impact": "math"},
 	{"id": "nobre", "name": "Madeira Nobre", "price": 250, "shaft": Color("f0dcb0"), "butt": Color("b07a3c"), "accent": Color("3a1e0c"), "ring": Color("e8d4a0"), "wrap": Color("2a1a0c"), "pat": 0, "aim": 2, "pow": 2, "prec": 1, "spin": 2},
@@ -145,7 +154,7 @@ const CUES := [
 	{"id": "camuflado", "name": "Camuflado", "price": 600, "shaft": Color("e6dcc0"), "butt": Color("4a5a2a"), "butt2": Color("2a3418"), "accent": Color("8a7a4a"), "ring": Color("2a2a22"), "wrap": Color("1a1c12"), "pat": 10, "aim": 3, "pow": 4, "prec": 2, "spin": 3},
 	{"id": "marmore", "name": "Mármore Branco", "price": 700, "shaft": Color("f6f2ea"), "butt": Color("f2efe8"), "butt2": Color("6a6a72"), "accent": Color("d8b04a"), "ring": Color("d8b04a"), "wrap": Color("1c1c20"), "pat": 9, "shine": 1, "aim": 4, "pow": 3, "prec": 3, "spin": 3},
 	{"id": "por_do_sol", "name": "Pôr do Sol", "price": 750, "shaft": Color("f8e8cc"), "butt": Color("ff8a2a"), "butt2": Color("6a1a8a"), "accent": Color("ffe08a"), "ring": Color("ffd08a"), "wrap": Color("1a0a1e"), "pat": 2, "shine": 1, "aim": 3, "pow": 4, "prec": 3, "spin": 4},
-	{"id": "ametista", "name": "Ametista", "price": 900, "shaft": Color("f2ecf8"), "butt": Color("4a1a7a"), "butt2": Color("b87aff"), "accent": Color("ffffff"), "ring": Color("d8c0ff"), "wrap": Color("12081e"), "pat": 6, "shine": 1, "aim": 4, "pow": 4, "prec": 4, "spin": 3, "fx": "arc"},
+	{"id": "ametista_taco", "name": "Ametista", "price": 900, "shaft": Color("f2ecf8"), "butt": Color("4a1a7a"), "butt2": Color("b87aff"), "accent": Color("ffffff"), "ring": Color("d8c0ff"), "wrap": Color("12081e"), "pat": 6, "shine": 1, "aim": 4, "pow": 4, "prec": 4, "spin": 3, "fx": "arc"},
 	{"id": "fibra_vermelha", "name": "Fibra Vermelha", "price": 1100, "shaft": Color("eeeeee"), "butt": Color("1a0608"), "butt2": Color("d81e2a"), "accent": Color("ffffff"), "ring": Color("c8ccd4"), "wrap": Color("0c0c0e"), "pat": 11, "shine": 1, "aim": 4, "pow": 5, "prec": 4, "spin": 4, "fx": "arc"},
 	{"id": "floresta_c", "name": "Raiz da Mata", "price": 1200, "shaft": Color("efe6cc"), "butt": Color("1a120a"), "butt2": Color("3dff8a"), "accent": Color("3dff8a"), "ring": Color("8adf9a"), "wrap": Color("0a120a"), "pat": 7, "aim": 5, "pow": 4, "prec": 4, "spin": 5},
 	{"id": "galaxia_taco", "name": "Galáxia", "price": 2000, "shaft": Color("f2eef8"), "butt": Color("1a0b3a"), "butt2": Color("8f3dff"), "accent": Color("ffffff"), "ring": Color("c9a8ff"), "wrap": Color("0a0618"), "pat": 4, "aim": 4, "pow": 4, "prec": 4, "spin": 4, "fx": "galaxy"},
@@ -177,6 +186,8 @@ const ELITE := [
 	{"id": "e_chama_azul", "name": "Chama Azul", "price": 20000, "theme": 23, "glow": Color("3d8aff"), "shaft": Color("eef4ff"), "butt": Color("020818"), "butt2": Color("3d8aff"), "accent": Color("ffffff"), "ring": Color("9ac8ff"), "wrap": Color("01040c"), "pat": 2, "shine": 1, "aim": 6.35, "pow": 6.55, "prec": 6.2, "spin": 6.4, "fx": "bluefire", "impact": "bluefire", "rare": "LENDÁRIO"},
 	{"id": "e_deto", "name": "Alvinegro do Deto", "price": 30000, "theme": 20, "glow": Color("ffffff"), "shaft": Color("f6f6f6"), "butt": Color("080808"), "butt2": Color("ffffff"), "accent": Color("ffffff"), "ring": Color("d8d8d8"), "wrap": Color("050505"), "pat": 2, "shine": 1, "aim": 7.0, "pow": 7.25, "prec": 6.9, "spin": 7.1, "fx": "soccer", "impact": "soccer", "rare": "MÍTICO"},
 	{"id": "e_infinito", "name": "Infinito", "price": 40000, "theme": 18, "glow": Color("ff6af0"), "shaft": Color("ffffff"), "butt": Color("101018"), "butt2": Color("6af0ff"), "accent": Color("ffffff"), "ring": Color("e8e8ff"), "wrap": Color("08080c"), "pat": 2, "shine": 1, "aim": 7.5, "pow": 7.5, "prec": 7.5, "spin": 7.5, "fx": "infinity", "impact": "infinity", "rare": "DIVINO"},
+	# evento de Natal: um pouco melhor que os tacos do mês (que ficam em 100-110%)
+	{"id": "ev_bengala", "name": "Bengala de Natal", "price": 9000, "event": "natal26", "theme": 24, "glow": Color("ff4a4a"), "shaft": Color("fff6f0"), "butt": Color("b0101e"), "butt2": Color("ffffff"), "accent": Color("ffd34a"), "ring": Color("ffd34a"), "wrap": Color("1a3a1f"), "pat": 2, "shine": 1, "aim": 6.0, "pow": 5.9, "prec": 6.1, "spin": 6.0, "fx": "natal", "impact": "natal", "rare": "EVENTO"},
 	# homenagem à Jaque: o melhor taco do jogo (passa do Infinito, mas nunca de 165%)
 	{"id": "e_jaque", "name": "Coração da Jaque", "price": 50000, "theme": 19, "glow": Color("ff5a9a"), "shaft": Color("fff4f4"), "butt": Color("5a0a2a"), "butt2": Color("ffb0c0"), "accent": Color("ffffff"), "ring": Color("f6c27a"), "wrap": Color("2a0414"), "pat": 2, "shine": 1, "aim": 8.05, "pow": 7.85, "prec": 8.15, "spin": 7.95, "fx": "heart", "impact": "heart", "rare": "DIVINO"},
 ]
@@ -1049,6 +1060,11 @@ func load_save() -> void:
 		save.owned.append("galaxia_taco")
 	if str(save.cue) == "galaxia":
 		save.cue = "galaxia_taco"
+	# o passe dava tacos que também estavam na loja: agora os níveis 80 e 90 têm tacos só do passe;
+	# quem já tinha pegado esses níveis ganha o taco novo também
+	for pr in [[80, "gelo_eterno"], [90, "nebulosa"]]:
+		if (save.get("pass_got", []) as Array).has(pr[0]) and not save.owned.has(pr[1]):
+			save.owned.append(pr[1])
 
 
 func write_save() -> void:
@@ -1312,9 +1328,9 @@ func pass_reward(lv: int) -> Dictionary:
 	if lv == 70:
 		return {"grana": 30, "item": "ametista", "txt": "Mesa Cristal Ametista + 30 Grana"}
 	if lv == 80:
-		return {"grana": 30, "item": "cristal", "txt": "Taco Cristal + 30 Grana"}
+		return {"grana": 30, "item": "gelo_eterno", "txt": "Taco Gelo Eterno + 30 Grana"}
 	if lv == 90:
-		return {"grana": 35, "item": "galaxia_taco", "txt": "Taco Galáxia + 35 Grana"}
+		return {"grana": 35, "item": "nebulosa", "txt": "Taco Nebulosa + 35 Grana"}
 	if lv == 100:
 		return {"grana": 50, "item": "imperador", "txt": "Taco Imperador + 50 Grana"}
 	if lv == 15:
@@ -1424,6 +1440,40 @@ func grana_price(it: Dictionary, promo: bool = false) -> int:
 	if p < 1000:
 		return 0
 	return int(ceil(float(p) / 150.0))
+
+
+func event_active() -> bool:
+	for ar in OS.get_cmdline_user_args():
+		if ar == "--noevent":
+			return false
+	var td := today_str()
+	return td >= str(EVENT.start) and td <= str(EVENT.end)
+
+
+func event_days_left() -> int:
+	var a := Time.get_unix_time_from_datetime_string(today_str() + "T00:00:00")
+	var b := Time.get_unix_time_from_datetime_string(str(EVENT.end) + "T23:59:59")
+	return maxi(1, int(ceil(float(b - a) / 86400.0)))
+
+
+func event_items() -> Array:
+	var out := []
+	for id in EVENT.items:
+		var it := item_def(str(id))
+		if not it.is_empty():
+			out.append(it)
+	return out
+
+
+func item_def(id: String) -> Dictionary:
+	for it in CUES + MONTHLY + ELITE + FELTS + RAILS + DECKS + WFX:
+		if str(it.id) == id:
+			return it
+	return {}
+
+
+func event_item_grana(it: Dictionary) -> int:
+	return int(ceil(float(int(it.price)) / 100.0))
 
 
 func month_cue() -> Dictionary:
@@ -2364,6 +2414,16 @@ func spawn_impact(kind: String, p: Vector2, ang: float, pw: float) -> void:
 				var a := randf() * TAU
 				add.call({"k": "shard", "v": Vector2.from_angle(a) * randf_range(100, 300) * k, "s": randf_range(5, 9), "rot": randf() * TAU, "w": randf_range(-10, 10), "c": Color.from_hsv(randf(), 0.65, 1.0), "life": randf_range(0.5, 1.0)})
 			add.call({"txt": "∞", "v": Vector2(0, -60), "c": Color("ffffff"), "s": 40, "life": 1.0, "rainbow": true})
+		"natal":
+			add.call({"k": "flash", "r": 30.0 * k, "c": Color("ffffff"), "life": 0.22})
+			add.call({"k": "ring", "r0": 6.0, "r1": 80.0 * k, "w": 4.0, "c": Color("ff3b3b"), "life": 0.5})
+			add.call({"k": "ring", "r0": 4.0, "r1": 55.0 * k, "w": 3.0, "c": Color("3bd16f"), "life": 0.6})
+			for i in 18 + int(pw * 12.0):
+				var a := back + randf_range(-1.9, 1.9)
+				add.call({"k": "spark", "v": Vector2.from_angle(a) * randf_range(80, 240) * k, "s": randf_range(2, 4), "c": [Color("ffffff"), Color("ff3b3b"), Color("3bd16f"), Color("ffd34a")][randi() % 4], "life": randf_range(0.5, 1.0)})
+			for i in 8:
+				add.call({"k": "sq", "v": Vector2.from_angle(randf() * TAU) * randf_range(60, 160) * k, "s": randf_range(3, 5), "c": Color(1, 1, 1), "life": randf_range(0.7, 1.2), "fall": true})
+			add.call({"txt": "★", "v": Vector2(0, -60), "c": Color("ffd34a"), "s": 38, "life": 1.0})
 		"heart":
 			add.call({"k": "flash", "r": 30.0 * k, "c": Color("ffd0e0"), "life": 0.22})
 			add.call({"k": "ring", "r0": 6.0, "r1": 80.0 * k, "w": 4.0, "c": Color("ff5a9a"), "life": 0.55})
@@ -4336,6 +4396,9 @@ func _draw_edge_fx() -> void:
 		[Vector2(438, H), Vector2(64, H)], [Vector2(-64, H), Vector2(-438, H)],
 		[Vector2(-W, 190), Vector2(-W, -190)],
 	]
+	if mode_e == "natal":
+		_draw_xmas_lights(c, segs)
+		return
 	var dist := 0.0
 	var zap: float = floor(fx_t * 14.0)
 	for sg in segs:
@@ -4376,6 +4439,34 @@ func _draw_edge_fx() -> void:
 			c.draw_line(p0, p1, Color(col.r, col.g, col.b, 0.32 * pulse), 7.0 * pv_boost)
 			c.draw_line(p0, p1, col.lightened(0.3), 2.6 * pv_boost)
 		dist += ln
+
+
+# pisca-pisca: fio verde com lâmpadas coloridas que acendem em sequência
+func _draw_xmas_lights(c: CanvasItem, segs: Array) -> void:
+	var cols := [Color("ff3b3b"), Color("ffd34a"), Color("3bd16f"), Color("3bb0ff"), Color("ff6ad5")]
+	var idx := 0
+	var step := 34.0 if pv_boost <= 1.0 else 60.0
+	for sg in segs:
+		var a0: Vector2 = sg[0]
+		var a1: Vector2 = sg[1]
+		var ln := a0.distance_to(a1)
+		var dir := (a1 - a0) / ln
+		var nrm := Vector2(-dir.y, dir.x)
+		var n := int(ln / step)
+		var prev := a0
+		for k in n + 1:
+			var p := a0 + dir * (float(k) * ln / maxf(1.0, float(n)))
+			var sag := nrm * 4.0 * pv_boost
+			c.draw_line(prev, p + sag * 0.0, Color(0.05, 0.25, 0.1, 0.9), 2.0 * pv_boost)
+			prev = p
+			var col: Color = cols[idx % cols.size()]
+			var ph := fposmod(fx_t * 1.6 - float(idx) * 0.37, 3.0)
+			var on := 1.0 if ph < 1.6 else 0.25
+			on *= 0.75 + 0.25 * sin(fx_t * 9.0 + float(idx))
+			c.draw_circle(p, 9.0 * pv_boost, Color(col.r, col.g, col.b, 0.22 * on))
+			c.draw_circle(p, 4.2 * pv_boost, Color(col.r * on + 0.1, col.g * on + 0.1, col.b * on + 0.1, 1.0))
+			c.draw_circle(p - Vector2(1.2, 1.2) * pv_boost, 1.4 * pv_boost, Color(1, 1, 1, 0.8 * on))
+			idx += 1
 
 
 func _h(x: float) -> float:
@@ -4486,6 +4577,20 @@ func _draw_felt_fx() -> void:
 					pts3.append(q)
 				c.draw_polyline(pts3, Color(0.7, 0.85, 1.0, 0.35 * fl), 8.0)
 				c.draw_polyline(pts3, Color(1, 1, 1, 0.8 * fl), 2.0)
+		"snow":
+			for i in 56:
+				var life := fposmod(t * (0.05 + _h(float(i)) * 0.05) + _h(float(i) * 4.0), 1.0)
+				var x := (_h(float(i) * 2.2) * 2.0 - 1.0) * W2 + sin(t * 0.9 + float(i)) * 22.0
+				var y := -H2 + life * H2 * 2.0
+				var rr := 1.6 + _h(float(i) * 7.0) * 2.6
+				var al := 0.65 * sin(life * PI)
+				c.draw_circle(Vector2(x, y), rr * 1.9, Color(1, 1, 1, al * 0.18))
+				c.draw_circle(Vector2(x, y), rr, Color(1, 1, 1, al))
+				if i % 7 == 0:
+					var fr := rr * 3.2
+					for a2 in 3:
+						var dv := Vector2.from_angle(float(a2) * PI / 3.0 + t * 0.5) * fr
+						c.draw_line(Vector2(x, y) - dv, Vector2(x, y) + dv, Color(1, 1, 1, al * 0.8), 1.0)
 		"glints":
 			for i in 26:
 				var life := fposmod(t * 0.5 + _h(float(i) * 6.0), 1.0)
@@ -5348,7 +5453,7 @@ func pack_pool(max_price: int, min_price: int) -> Array:
 	var owned: Array = save.owned
 	for it in CUES + FELTS + DECKS + WFX:
 		var pr := int(it.get("price", 0))
-		if pr <= 0 or it.has("pass") or owned.has(str(it.id)):
+		if pr <= 0 or it.has("pass") or it.has("event") or owned.has(str(it.id)):
 			continue
 		if pr <= max_price and pr >= min_price:
 			out.append(it)

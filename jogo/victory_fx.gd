@@ -101,6 +101,12 @@ static func spawn(ps: Array, vs: Vector2, k: String, delta: float, r: RandomNumb
 					ps.append({"p": Vector2(r.randf() * vs.x, r.randf_range(0.0, 0.6) * vs.y), "v": Vector2(0, r.randf_range(-10, 10)), "c": Color(0.85, 1.0, 0.95), "s": r.randf_range(1.5, 3.0), "life": r.randf_range(0.8, 1.6), "tw": true})
 				else:
 					ps.append({"p": Vector2(r.randf() * vs.x, -20), "v": Vector2(r.randf_range(-60, 60), r.randf_range(140, 260)), "c": [Color("ffd34a"), Color("fff2a6"), Color("e3a521"), Color("ffffff")][r.randi() % 4], "a": r.randf() * TAU, "w": r.randf_range(-6, 6), "s": r.randf_range(6, 11) * (vs.x / 1280.0) + 2.0, "life": 6.0, "conf": true})
+		"natal":
+			for i in int(ceil(delta * 40.0)):
+				ps.append({"p": Vector2(r.randf() * vs.x, -10), "v": Vector2(r.randf_range(-20, 20), r.randf_range(50, 120)), "c": Color.WHITE, "s": r.randf_range(1.5, 4.0) * (vs.x / 1280.0) + 0.8, "a": r.randf() * TAU, "w": 0.0, "life": 9.0, "snow": true})
+			for i in int(ceil(delta * 3.5)):
+				var sz := r.randf_range(14, 24) * (vs.x / 1280.0) + 4.0
+				ps.append({"p": Vector2(r.randf_range(0.05, 0.95) * vs.x, -30), "v": Vector2(r.randf_range(-60, 60), r.randf_range(0, 60)), "c": [Color("e8343c"), Color("2fae5a"), Color("3bb0ff"), Color("ffd34a"), Color("b04aff")][r.randi() % 5], "s": sz, "a": r.randf_range(-0.4, 0.4), "w": r.randf_range(-2, 2), "life": 5.0, "g": 700.0, "floor": vs.y - sz, "gift": true})
 		"dragao":
 			for i in int(ceil(delta * 30.0)):
 				var hp := dragon_pos(t_global, vs, 0.0)
@@ -201,6 +207,41 @@ static func draw_layers(c: CanvasItem, vs: Vector2, t: float, k: String) -> void
 				var gp := ctr + Vector2(lerpf(-40.0, 40.0, gl / 0.3), -30) * s2
 				c.draw_line(gp - Vector2(12, 0) * s2, gp + Vector2(12, 0) * s2, Color(1, 1, 1, 0.9), 2.0)
 				c.draw_line(gp - Vector2(0, 12) * s2, gp + Vector2(0, 12) * s2, Color(1, 1, 1, 0.9), 2.0)
+		"natal":
+			# trenó do Papai Noel com renas cruzando o céu, deixando rastro de brilho
+			var x0 := fposmod(t * 0.22, 1.5) - 0.3
+			var base := Vector2(x0 * vs.x, vs.y * (0.2 + 0.04 * sin(t * 2.0)))
+			for i in 24:
+				var tp := base - Vector2(float(i) * 9.0 * sc + 30.0 * sc, -sin(t * 2.0 - float(i) * 0.2) * 6.0 * sc)
+				var tw := 0.5 + 0.5 * sin(t * 12.0 + float(i))
+				c.draw_circle(tp, (3.0 - float(i) * 0.1) * sc + 0.5, Color(1.0, 0.9, 0.5, (1.0 - float(i) / 24.0) * 0.7 * tw))
+			var sil := Color(0.12, 0.06, 0.04)
+			# trenó
+			var sl := base
+			c.draw_colored_polygon(PackedVector2Array([sl + Vector2(-34, -10) * sc, sl + Vector2(12, -10) * sc, sl + Vector2(20, -24) * sc, sl + Vector2(26, -24) * sc, sl + Vector2(18, 6) * sc, sl + Vector2(-30, 6) * sc]), Color("b0101e"))
+			c.draw_line(sl + Vector2(-38, 12) * sc, sl + Vector2(24, 12) * sc, Color("ffd34a"), 3.0 * sc)
+			c.draw_arc(sl + Vector2(24, 6) * sc, 6.0 * sc, -PI / 2.0, PI / 2.0, 8, Color("ffd34a"), 3.0 * sc)
+			# Papai Noel
+			c.draw_circle(sl + Vector2(-8, -18) * sc, 9.0 * sc, Color("d0182a"))
+			c.draw_circle(sl + Vector2(-8, -32) * sc, 6.0 * sc, Color("f2c9a0"))
+			c.draw_circle(sl + Vector2(-8, -27) * sc, 5.0 * sc, Color.WHITE)
+			c.draw_colored_polygon(PackedVector2Array([sl + Vector2(-15, -36) * sc, sl + Vector2(-1, -36) * sc, sl + Vector2(-14, -48) * sc]), Color("d0182a"))
+			c.draw_circle(sl + Vector2(-14, -48) * sc, 2.5 * sc, Color.WHITE)
+			c.draw_rect(Rect2(sl + Vector2(-26, -26) * sc, Vector2(12, 14) * sc), Color("2fae5a"))
+			# renas
+			for rn in 3:
+				var rp := sl + Vector2(60.0 + rn * 38.0, -4.0 + sin(t * 6.0 + rn) * 4.0) * sc
+				c.draw_line(sl + Vector2(24, -4) * sc, rp + Vector2(-12, 0) * sc, Color(0.6, 0.45, 0.2), 1.5 * sc)
+				c.draw_colored_polygon(PackedVector2Array([rp + Vector2(-14, -4) * sc, rp + Vector2(10, -6) * sc, rp + Vector2(12, 4) * sc, rp + Vector2(-12, 5) * sc]), Color("7a4a22"))
+				var leg := sin(t * 10.0 + rn) * 4.0
+				c.draw_line(rp + Vector2(-10, 4) * sc, rp + Vector2(-14 - leg, 14) * sc, Color("5a3414"), 2.0 * sc)
+				c.draw_line(rp + Vector2(8, 3) * sc, rp + Vector2(12 + leg, 13) * sc, Color("5a3414"), 2.0 * sc)
+				c.draw_circle(rp + Vector2(15, -10) * sc, 5.0 * sc, Color("7a4a22"))
+				c.draw_line(rp + Vector2(14, -14) * sc, rp + Vector2(10, -24) * sc, Color("e8d0a0"), 1.5 * sc)
+				c.draw_line(rp + Vector2(17, -14) * sc, rp + Vector2(22, -23) * sc, Color("e8d0a0"), 1.5 * sc)
+				if rn == 2:
+					c.draw_circle(rp + Vector2(20, -9) * sc, 2.5 * sc, Color("ff2a2a"))
+			var _u = sil
 		"dragao":
 			# serpente de fogo atravessando a tela
 			var segs := 26
@@ -335,6 +376,22 @@ static func draw_fx(c: CanvasItem, vs: Vector2, ps: Array, t: float, k: String) 
 				c.draw_set_transform(q.p, q.a, Vector2(1.0, absf(sin(float(q.a) * 2.0)) * 0.8 + 0.2))
 				c.draw_rect(Rect2(-s3 / 2, -s3 / 4, s3, s3 / 2), q.c)
 				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"natal":
+				if q.has("snow"):
+					var sp: Vector2 = (q.p as Vector2) + Vector2(sin(t * 1.2 + float(q.a)) * 12.0, 0)
+					c.draw_circle(sp, float(q.s) * 1.8, Color(1, 1, 1, 0.15))
+					c.draw_circle(sp, float(q.s), Color(1, 1, 1, 0.9))
+				else:
+					var gs: float = q.s
+					var gc: Color = q.c
+					var la5 := clampf(float(q.life), 0.0, 1.0)
+					c.draw_set_transform(q.p, q.a * 0.25, Vector2.ONE)
+					c.draw_rect(Rect2(-gs, -gs * 0.8, gs * 2.0, gs * 1.6), Color(gc.r, gc.g, gc.b, la5))
+					c.draw_rect(Rect2(-gs * 1.1, -gs * 1.05, gs * 2.2, gs * 0.4), Color(gc.r * 0.8, gc.g * 0.8, gc.b * 0.8, la5))
+					c.draw_rect(Rect2(-gs * 0.16, -gs * 1.05, gs * 0.32, gs * 1.85), Color(1.0, 0.85, 0.3, la5))
+					c.draw_arc(Vector2(-gs * 0.3, -gs * 1.15), gs * 0.3, PI * 0.2, PI * 1.8, 10, Color(1.0, 0.85, 0.3, la5), 3.0)
+					c.draw_arc(Vector2(gs * 0.3, -gs * 1.15), gs * 0.3, -PI * 0.8, PI * 0.8, 10, Color(1.0, 0.85, 0.3, la5), 3.0)
+					c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"dragao":
 				var ec: Color = q.c
 				ec.a = clampf(float(q.life) * 1.5, 0.0, 1.0)

@@ -10,7 +10,8 @@ for name in ['DECKS','WFX','FELTS','RAILS','CUES','MONTHLY','ELITE']:
         if not i: continue
         p=re.search(r'"price": (\d+)',line); ps=re.search(r'"pass": (\d+)',line)
         v=int(p.group(1)) if p else 0
-        if v>0 and not ps: shop[i.group(1)]=v
+        ev=re.search(r'"event": "',line)
+        if v>0 and not ps and not ev: shop[i.group(1)]=v  # itens de evento não dá para presentear
         if v==0 and ps: v=int(ps.group(1))*100
         if v>0: out[i.group(1)]=v
 json.dump(out,open('itens.json','w'),indent=0,sort_keys=True)

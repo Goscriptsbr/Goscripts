@@ -186,6 +186,21 @@ void fragment() {
 		// brasa: pano liso vermelho-escuro com calor suave no meio (sem chamas dentro da mesa)
 		col = mix(col, accent2.rgb * 0.5, smoothstep(0.9, 0.1, d) * 0.25);
 		col += accent.rgb * smoothstep(0.7, 0.0, d) * 0.04;
+	} else if (pat == 13) {
+		// Natal: pano vermelho com flocos de neve bem suaves estampados e brilho dourado no centro
+		vec2 cell = px / 64.0;
+		vec2 id = floor(cell);
+		vec2 f = fract(cell) - 0.5;
+		float hh = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5);
+		f += (vec2(fract(hh * 7.1), fract(hh * 3.7)) - 0.5) * 0.4;
+		float r = length(f);
+		float an = atan(f.y, f.x);
+		float arms = abs(cos(an * 3.0));
+		float flake = smoothstep(0.022, 0.0, abs(r * (1.0 - 0.0) - 0.0) * 0.0 + r * (1.0 - arms) * 0.9 - 0.004) * smoothstep(0.24, 0.18, r);
+		flake = max(flake, smoothstep(0.05, 0.03, r));
+		col += accent.rgb * flake * 0.07 * step(0.45, hh);
+		col += accent2.rgb * smoothstep(0.85, 0.0, d) * 0.06;
+		col += accent2.rgb * smoothstep(1.4, 0.3, abs(length(q) - 150.0)) * 0.10;
 	}
 	// textura de pano: fina e suave (sem chiado)
 	float mid = vnoise(px * 0.35) - 0.5;

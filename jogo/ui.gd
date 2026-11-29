@@ -99,6 +99,12 @@ var search_btn: Button
 var over_rematch: Button
 var month_box: VBoxContainer
 var month_fx: Array = []
+var ev_box: VBoxContainer       # página do evento no painel da direita (alterna com o taco do mês)
+var ev_fx: Array = []
+var promo_page := 0
+var promo_t := 0.0
+var promo_dots: Control
+var online_pill: Control
 var sfx_btn: Button
 var timer_btn: Button
 var vib_btn: Button
@@ -392,7 +398,7 @@ func _build_topbar() -> void:
 	var cp := PanelContainer.new()
 	cp.add_theme_stylebox_override("panel", sbox(NAVY, 30, Color(0.89, 0.66, 0.16, 0.7), 2, 6))
 	cp.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	cp.position = Vector2(-210, 22)
+	cp.position = Vector2(-250, 22)
 	cp.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	topbar.add_child(cp)
 	var hb2 := HBoxContainer.new()
@@ -405,7 +411,7 @@ func _build_topbar() -> void:
 	var gpn := PanelContainer.new()
 	gpn.add_theme_stylebox_override("panel", sbox(NAVY, 30, Color(0.64, 0.3, 1.0, 0.7), 2, 6))
 	gpn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	gpn.position = Vector2(-370, 22)
+	gpn.position = Vector2(-450, 22)
 	gpn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	topbar.add_child(gpn)
 	var hb3 := HBoxContainer.new()
@@ -415,6 +421,35 @@ func _build_topbar() -> void:
 	grana_lbl = mk_lbl("0", 30, Color("e2c4ff"), 5)
 	grana_lbl.custom_minimum_size = Vector2(56, 0)
 	hb3.add_child(grana_lbl)
+	# "+" nas moedas e na Grana: abre a loja de pacotes
+	for pill in [cp, gpn]:
+		var hbx: HBoxContainer = (pill.get_child(0) as MarginContainer).get_child(0)
+		var plus := Control.new()
+		plus.custom_minimum_size = Vector2(30, 30)
+		plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plus.draw.connect(func():
+			plus.draw_circle(Vector2(15, 15), 14, Color("2fae5a"))
+			plus.draw_circle(Vector2(15, 13), 12, Color("3ddc84"))
+			plus.draw_rect(Rect2(8, 11, 14, 4), Color.WHITE)
+			plus.draw_rect(Rect2(13, 6, 4, 14), Color.WHITE))
+		var cc2 := CenterContainer.new()
+		cc2.add_child(plus)
+		hbx.add_child(cc2)
+		var pb := Button.new()
+		pb.flat = true
+		pb.focus_mode = Control.FOCUS_NONE
+		for st in ["normal", "hover", "pressed", "focus"]:
+			pb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		pb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pb.pressed.connect(func():
+			if cur == "main" or cur == "shop" or cur == "inv":
+				game.play("click", 0.6)
+				shop_tab = "pack"
+				if cur == "shop":
+					_shop_refresh()
+				else:
+					show_screen("shop"))
+		pill.add_child(pb)
 	top_center = HBoxContainer.new()
 	top_center.add_theme_constant_override("separation", 14)
 	top_center.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -734,6 +769,41 @@ func _build_main() -> void:
 			bok.draw_circle(p, r * 0.75, Color(col.r, col.g, col.b, a * 0.6)))
 	s.add_child(bok)
 	hero_nodes.append(bok)
+	# faixa escura do topo (cabeçalho como em jogo profissional) com filete dourado
+	var head := Control.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	head.offset_bottom = 104
+	head.draw.connect(func():
+		var w := head.size.x
+		for k in 13:
+			head.draw_rect(Rect2(0, k * 7, w, 7), Color(0.0, 0.02, 0.04, 0.62 - 0.035 * k))
+		head.draw_rect(Rect2(0, 92, w, 2), Color(0.96, 0.77, 0.26, 0.55))
+		head.draw_rect(Rect2(0, 94, w, 6), Color(0, 0, 0, 0.18))
+		if game.event_active():
+			_draw_garland(head, w, 93.0))
+	s.add_child(head)
+	hero_nodes.append(head)
+	# neve caindo no lobby durante o evento de Natal
+	var snow := Control.new()
+	snow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	snow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	snow.draw.connect(func():
+		if not game.event_active():
+			return
+		var sz := snow.size
+		for i in 70:
+			var fi := float(i)
+			var h1 := fposmod(sin(fi * 12.9898) * 43758.5453, 1.0)
+			var h2 := fposmod(sin(fi * 78.233) * 43758.5453, 1.0)
+			var sp := 0.035 + 0.05 * fposmod(sin(fi * 3.7) * 9631.1, 1.0)
+			var y := fposmod(h2 + fx_t * sp, 1.0) * (sz.y + 20.0) - 10.0
+			var x := h1 * sz.x + sin(fx_t * 0.8 + fi) * 14.0
+			var r := 1.4 + 2.4 * fposmod(sin(fi * 5.1) * 4375.5, 1.0)
+			snow.draw_circle(Vector2(x, y), r * 1.9, Color(1, 1, 1, 0.12))
+			snow.draw_circle(Vector2(x, y), r, Color(1, 1, 1, 0.8)))
+	s.add_child(snow)
+	hero_nodes.append(snow)
 	var shift := -(CARD_W + 40.0 - RAIL_W) / 2.0
 	# logo
 	var tt := Control.new()
@@ -746,6 +816,12 @@ func _build_main() -> void:
 		tt.draw_string_outline(f, Vector2(0, 76), "SINUCOU", HORIZONTAL_ALIGNMENT_CENTER, w, 92, 16, Color("3a2402"))
 		tt.draw_string_outline(f, Vector2(0, 76), "SINUCOU", HORIZONTAL_ALIGNMENT_CENTER, w, 92, 6, Color("ffe9a0"))
 		tt.draw_string(f, Vector2(0, 76), "SINUCOU", HORIZONTAL_ALIGNMENT_CENTER, w, 92, Color("f7c33a"))
+		if game.event_active():
+			var sx := w / 2.0 - f.get_string_size("SINUCOU", HORIZONTAL_ALIGNMENT_LEFT, -1, 92).x / 2.0 + 30.0
+			tt.draw_colored_polygon(PackedVector2Array([Vector2(sx - 30, 14), Vector2(sx + 30, 8), Vector2(sx + 44, -12 + 3.0 * sin(fx_t * 2.0)), Vector2(sx + 8, -20)]), Color("d0182a"))
+			tt.draw_colored_polygon(PackedVector2Array([Vector2(sx - 6, -14), Vector2(sx + 30, -22), Vector2(sx + 48, -10 + 3.0 * sin(fx_t * 2.0))]), Color("a8101f"))
+			tt.draw_rect(Rect2(sx - 34, 6, 70, 12), Color(1, 1, 1, 0.95))
+			tt.draw_circle(Vector2(sx + 50, -8 + 3.0 * sin(fx_t * 2.0)), 8, Color.WHITE)
 		var rb := Rect2(w / 2.0 - 120, 84, 240, 32)
 		tt.draw_colored_polygon(PackedVector2Array([rb.position + Vector2(-18, 5), rb.position + Vector2(0, 5), rb.position + Vector2(0, 28), rb.position + Vector2(-18, 28), rb.position + Vector2(-9, 16)]), Color("7a1820"))
 		tt.draw_colored_polygon(PackedVector2Array([rb.end + Vector2(18, -27), rb.end + Vector2(0, -27), rb.end + Vector2(0, -4), rb.end + Vector2(18, -4), rb.end + Vector2(9, -16)]), Color("7a1820"))
@@ -773,6 +849,30 @@ func _build_main() -> void:
 	tt.offset_right = 300 + shift
 	tt.offset_top = 84
 	tt.offset_bottom = 84 + 118
+	online_pill = Control.new()
+	online_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	online_pill.custom_minimum_size = Vector2(240, 26)
+	online_pill.draw.connect(func():
+		var n: int = game.net.online_n if game.net != null else 0
+		if n <= 0 or game.net == null or not game.net.server_ok:
+			return
+		var txt := "%d jogando agora" % n
+		var f2: Font = ThemeDB.fallback_font
+		var tw := f2.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 40.0
+		var r := Rect2(120.0 - tw / 2.0, 0, tw, 26)
+		online_pill.draw_style_box(sbox(Color(0, 0, 0, 0.45), 13, Color(0.24, 0.86, 0.52, 0.6), 1), r)
+		var pul := 0.6 + 0.4 * sin(fx_t * 3.0)
+		online_pill.draw_circle(r.position + Vector2(16, 13), 7, Color(0.24, 0.86, 0.52, 0.25 * pul))
+		online_pill.draw_circle(r.position + Vector2(16, 13), 4, Color(0.3, 0.95, 0.55))
+		online_pill.draw_string(f2, r.position + Vector2(28, 19), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 1, 0.9)))
+	s.add_child(online_pill)
+	hero_nodes.append(online_pill)
+	online_pill.anchor_left = 0.5
+	online_pill.anchor_right = 0.5
+	online_pill.offset_left = -120 + shift
+	online_pill.offset_right = 120 + shift
+	online_pill.offset_top = 210
+	online_pill.offset_bottom = 236
 	# cartões dos jogos
 	var hr := HBoxContainer.new()
 	hr.add_theme_constant_override("separation", 26)
@@ -818,9 +918,33 @@ func _build_main() -> void:
 	mc.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.82), 26, Color(0.96, 0.77, 0.26, 0.75), 2, 16))
 	s.add_child(mc)
 	tut_refs["month"] = mc
+	var pages := VBoxContainer.new()
+	pages.add_theme_constant_override("separation", 4)
+	mc.add_child(margin(pages, 12))
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(348, 452)
+	pages.add_child(holder)
 	month_box = VBoxContainer.new()
 	month_box.add_theme_constant_override("separation", 3)
-	mc.add_child(margin(month_box, 12))
+	month_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(month_box)
+	ev_box = VBoxContainer.new()
+	ev_box.add_theme_constant_override("separation", 4)
+	ev_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ev_box.visible = false
+	holder.add_child(ev_box)
+	promo_dots = Control.new()
+	promo_dots.custom_minimum_size = Vector2(348, 18)
+	promo_dots.draw.connect(func():
+		if not game.event_active():
+			return
+		for i in 2:
+			var on := i == promo_page
+			promo_dots.draw_circle(Vector2(174.0 + (float(i) - 0.5) * 26.0, 9), 6.0 if on else 4.5, Color("f4c542") if on else Color(1, 1, 1, 0.35)))
+	promo_dots.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			_promo_show(1 - promo_page))
+	pages.add_child(promo_dots)
 	mc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 22)
 	mc.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	mc.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -3659,6 +3783,7 @@ func _cue_preview(pv: Control, it: Dictionary, center: Vector2, clen: float, ang
 func _month_refresh() -> void:
 	if month_box == null:
 		return
+	_event_refresh()
 	month_fx.clear()
 	for c in month_box.get_children():
 		c.queue_free()
@@ -3803,6 +3928,13 @@ func _process(delta: float) -> void:
 		for n in month_fx:
 			if is_instance_valid(n):
 				n.queue_redraw()
+		for n in ev_fx:
+			if is_instance_valid(n):
+				n.queue_redraw()
+		if game.event_active() and not has_modal():
+			promo_t += delta
+			if promo_t > 7.0:
+				_promo_show(1 - promo_page)
 	if (cur == "shop" or cur == "inv") and shop_tab != "felt":
 		fx_t += delta
 		_fx_frame += 1
@@ -3928,6 +4060,8 @@ func rare_color(r: String) -> Color:
 			return Color("c070ff")
 		"DIVINO":
 			return Color("ff6af0")
+		"EVENTO":
+			return Color("ff4a4a")
 	return Color("4fc3ff")
 
 
@@ -4038,6 +4172,8 @@ func _shop_refresh() -> void:
 		var src2: Array = game.CUES if shop_tab == "cue" else srcmap.get(shop_tab, game.FELTS)
 		for it in src2:
 			# a loja mostra tudo (o que você já tem fica com "JÁ É SEU", mas dá para dar de presente)
+			if it.has("event"):
+				continue  # itens de evento ficam só no painel do evento (tempo limitado)
 			if it.id != "dk_classico" and it.id != "wf_confete" and it.id != "rb_padrao" and (not owned_l.has(it.id) or (game.gift != null and game.gift.can_gift(it))):
 				items.append(it)
 	if items.is_empty():
@@ -6539,3 +6675,243 @@ func tour_refresh() -> void:
 func _fr_btn(b: Button, cb: Callable) -> Button:
 	b.pressed.connect(cb)
 	return b
+
+
+
+# ---------------------------------------------------------------- evento (Natal etc.)
+func _promo_show(pg: int) -> void:
+	promo_t = 0.0
+	if not game.event_active():
+		pg = 0
+	if pg == promo_page and (pg == 0) == month_box.visible:
+		return
+	promo_page = pg
+	var show: Control = month_box if pg == 0 else ev_box
+	var hide: Control = ev_box if pg == 0 else month_box
+	hide.visible = false
+	show.visible = true
+	show.modulate.a = 0.0
+	show.position.x = 30.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(show, "modulate:a", 1.0, 0.35)
+	tw.tween_property(show, "position:x", 0.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if promo_dots != null:
+		promo_dots.queue_redraw()
+
+
+# pisca-pisca pendurado na faixa do topo
+func _draw_garland(c: Control, w: float, y: float) -> void:
+	var cols := [Color("ff3b3b"), Color("ffd34a"), Color("3bd16f"), Color("3bb0ff"), Color("ff6ad5")]
+	var step := 46.0
+	var n := int(w / step) + 1
+	var prev := Vector2(0, y)
+	for i in n:
+		var x := float(i) * step + step * 0.5
+		var p := Vector2(x, y + 7.0 + 3.0 * sin(float(i) * 1.3))
+		c.draw_line(prev, p, Color(0.08, 0.3, 0.12), 2.0)
+		prev = p
+		var col: Color = cols[i % cols.size()]
+		var on := 1.0 if fposmod(fx_t * 1.5 - float(i) * 0.35, 2.6) < 1.5 else 0.3
+		c.draw_circle(p + Vector2(0, 7), 11.0, Color(col.r, col.g, col.b, 0.18 * on))
+		c.draw_rect(Rect2(p + Vector2(-2.5, 0), Vector2(5, 4)), Color(0.3, 0.3, 0.3))
+		c.draw_circle(p + Vector2(0, 8), 5.0, Color(col.r * on + 0.08, col.g * on + 0.08, col.b * on + 0.08))
+		c.draw_circle(p + Vector2(-1.5, 6.5), 1.5, Color(1, 1, 1, 0.7 * on))
+
+
+func _event_kit_left() -> Array:
+	var out := []
+	for it in game.event_items():
+		if not game.save.owned.has(str(it.id)):
+			out.append(it)
+	return out
+
+
+func _event_kit_price(grana: bool) -> int:
+	var sum := 0
+	for it in _event_kit_left():
+		sum += game.event_item_grana(it) if grana else int(it.price)
+	return mini(sum, int(game.EVENT.kit_grana if grana else game.EVENT.kit))
+
+
+func _event_refresh() -> void:
+	if ev_box == null:
+		return
+	ev_fx.clear()
+	for ch in ev_box.get_children():
+		ch.queue_free()
+	if not game.event_active():
+		_promo_show(0)
+		if promo_dots != null:
+			promo_dots.queue_redraw()
+		return
+	var ev: Dictionary = game.EVENT
+	var t := mk_lbl("★ %s ★" % str(ev.name), 23, Color("ff6a6a"), 6)
+	ev_box.add_child(t)
+	var pv := Control.new()
+	pv.custom_minimum_size = Vector2(348, 176)
+	pv.clip_contents = true
+	var cue: Dictionary = game.item_def("ev_bengala")
+	var felt: Dictionary = game.item_def("ev_noite_feliz")
+	var bg := Control.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.draw.connect(func():
+		bg.draw_rect(Rect2(0, 0, 348, 176), Color(0.06, 0.01, 0.03, 0.85), true)
+		bg.draw_circle(Vector2(250, 70), 130, Color(1.0, 0.25, 0.25, 0.10))
+		bg.draw_circle(Vector2(80, 120), 90, Color(0.2, 0.8, 0.4, 0.08))
+		for i in 26:
+			var fi := float(i)
+			var x := fposmod(sin(fi * 12.9) * 4375.5, 1.0) * 348.0 + sin(fx_t + fi) * 6.0
+			var y := fposmod(fposmod(sin(fi * 78.2) * 4375.5, 1.0) + fx_t * (0.05 + 0.03 * fposmod(fi * 0.37, 1.0)), 1.0) * 176.0
+			bg.draw_circle(Vector2(x, y), 1.6 + fposmod(fi * 0.61, 1.0) * 1.6, Color(1, 1, 1, 0.75))
+		bg.draw_rect(Rect2(1, 1, 346, 174), Color(1.0, 0.35, 0.35, 0.55), false, 2.0))
+	pv.add_child(bg)
+	ev_fx.append(bg)
+	var tb := Control.new()
+	tb.position = Vector2(150, 6)
+	tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.add_child(tb)
+	_mini_table(tb, felt, 190.0)
+	for ch in tb.get_children():
+		ev_fx.append(ch)
+	_cue_preview(pv, cue, Vector2(26, 160), 230.0, -24.0, 24.0, 0.85, ev_fx)
+	var tag := mk_lbl("EVENTO", 15, Color("ff6a6a"), 4)
+	tag.position = Vector2(10, 6)
+	pv.add_child(tag)
+	ev_box.add_child(pv)
+	ev_box.add_child(mk_lbl("Taco + Mesa + Borda + Efeito", 21, Color.WHITE, 5))
+	ev_box.add_child(mk_lbl("Itens exclusivos: só enquanto durar o evento", 14, Color(1, 1, 1, 0.65)))
+	var left := _event_kit_left()
+	var sum := 0
+	for it in game.event_items():
+		sum += int(it.price)
+	var pr := HBoxContainer.new()
+	pr.alignment = BoxContainer.ALIGNMENT_CENTER
+	pr.add_theme_constant_override("separation", 10)
+	ev_box.add_child(pr)
+	if not left.is_empty():
+		var old := mk_lbl(str(sum), 20, Color(1, 1, 1, 0.5))
+		old.draw.connect(func():
+			old.draw_line(Vector2(0, old.size.y * 0.55), Vector2(old.size.x, old.size.y * 0.55), Color(1, 0.4, 0.4, 0.9), 2.0))
+		pr.add_child(old)
+		pr.add_child(mk_lbl("➜  %d" % _event_kit_price(false), 26, Color("ffd35a"), 5))
+	var dl: int = game.event_days_left()
+	ev_box.add_child(mk_lbl("Termina em %d dia%s" % [dl, "" if dl == 1 else "s"], 15, Color(1, 0.75, 0.75, 0.8)))
+	var chips := HBoxContainer.new()
+	chips.alignment = BoxContainer.ALIGNMENT_CENTER
+	chips.add_theme_constant_override("separation", 6)
+	ev_box.add_child(chips)
+	for it in game.event_items():
+		var own: bool = game.save.owned.has(str(it.id))
+		var kind := "TACO" if it.has("shaft") else ("EFEITO" if it.has("wfx") else ("BORDA" if str(it.id).begins_with("rb_") else "MESA"))
+		var ch := PanelContainer.new()
+		ch.add_theme_stylebox_override("panel", sbox(Color(0.2, 0.6, 0.3, 0.35) if own else Color(1, 1, 1, 0.07), 10, Color(0.3, 0.9, 0.5, 0.7) if own else Color(1, 0.4, 0.4, 0.4), 1, 4))
+		ch.add_child(margin(mk_lbl(("✓ " if own else "") + kind, 13, Color(0.8, 1, 0.85) if own else Color(1, 0.85, 0.85), 3), 3))
+		chips.add_child(ch)
+	var btn := mk_btn("VER EVENTO" if not left.is_empty() else "✓ KIT COMPLETO", 330, 54, Color("c8202c") if not left.is_empty() else GREEN, 24)
+	btn.pressed.connect(open_event)
+	ev_box.add_child(btn)
+
+
+func open_event() -> void:
+	if not game.event_active():
+		say("O evento terminou.")
+		return
+	var ev: Dictionary = game.EVENT
+	var vb := _modal_box("★  %s  ★" % str(ev.name))
+	(vb.get_child(0) as Label).add_theme_color_override("font_color", Color("ff7a7a"))
+	var dl: int = game.event_days_left()
+	vb.add_child(mk_lbl("Itens exclusivos do evento  •  termina em %d dia%s  •  depois não voltam para a loja" % [dl, "" if dl == 1 else "s"], 17, Color(1, 1, 1, 0.75)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(row)
+	for it in game.event_items():
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", sbox(Color(0.06, 0.02, 0.04, 0.95), 18, Color(1.0, 0.35, 0.35, 0.6), 2, 10))
+		row.add_child(card)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 6)
+		card.add_child(margin(cv, 10))
+		cv.add_child(game.gift.item_preview(str(it.id), 1.0))
+		var kind := "TACO" if it.has("shaft") else ("EFEITO" if it.has("wfx") else ("BORDA" if str(it.id).begins_with("rb_") else "MESA"))
+		cv.add_child(mk_lbl(kind, 13, Color("ff8a8a"), 3))
+		cv.add_child(mk_lbl(str(it.name), 20, Color.WHITE, 4))
+		if it.has("shaft"):
+			cv.add_child(mk_lbl("%d%% / %d%% / %d%% / %d%%" % [int(round(float(it.aim) * 20)), int(round(float(it.pow) * 20)), int(round(float(it.prec) * 20)), int(round(float(it.spin) * 20))], 13, Color("8dffb0"), 3))
+		else:
+			cv.add_child(mk_lbl(str(it.get("tag", "")), 12, Color(1, 1, 1, 0.6), 2))
+		if game.save.owned.has(str(it.id)):
+			var ub := mk_btn("✓ JÁ É SEU", 184, 46, GRAY, 18)
+			ub.disabled = true
+			cv.add_child(ub)
+		else:
+			var b1 := mk_btn("%d" % int(it.price), 184, 46, GOLD if int(game.save.coins) >= int(it.price) else RED, 20)
+			b1.pressed.connect(_event_buy.bind([it], int(it.price), false))
+			cv.add_child(b1)
+			var gp: int = game.event_item_grana(it)
+			var b2 := mk_btn("◆ %d" % gp, 184, 40, PURPLE if int(game.save.grana) >= gp else GRAY, 18)
+			b2.pressed.connect(_event_buy.bind([it], gp, true))
+			cv.add_child(b2)
+	var left := _event_kit_left()
+	var kb := HBoxContainer.new()
+	kb.alignment = BoxContainer.ALIGNMENT_CENTER
+	kb.add_theme_constant_override("separation", 12)
+	vb.add_child(kb)
+	if left.size() >= 2:
+		var kp := _event_kit_price(false)
+		var kg := _event_kit_price(true)
+		kb.add_child(mk_lbl("KIT COMPLETO:", 22, Color("ffd35a"), 5))
+		var k1 := mk_btn("%d moedas" % kp, 250, 56, GOLD if int(game.save.coins) >= kp else RED, 22)
+		k1.pressed.connect(_event_buy.bind(left, kp, false))
+		kb.add_child(k1)
+		var k2 := mk_btn("◆ %d" % kg, 150, 56, PURPLE if int(game.save.grana) >= kg else GRAY, 22)
+		k2.pressed.connect(_event_buy.bind(left, kg, true))
+		kb.add_child(k2)
+	var close := mk_btn("FECHAR", 200, 50, GRAY, 22)
+	close.pressed.connect(close_modal)
+	kb.add_child(close)
+
+
+func _event_buy(items: Array, price: int, grana: bool) -> void:
+	if not game.event_active():
+		say("O evento terminou.")
+		close_modal()
+		return
+	if grana:
+		if int(game.save.grana) < price:
+			say("Grana insuficiente! Ganhe Grana no Passe e na Roleta.")
+			return
+		game.save.grana = int(game.save.grana) - price
+		game.eco(0, -price, "compra")
+	else:
+		if int(game.save.coins) < price:
+			say("Moedas insuficientes! Vença partidas para ganhar mais.")
+			return
+		game.save.coins = int(game.save.coins) - price
+		game.eco(-price, 0, "compra")
+	for it in items:
+		var id := str(it.id)
+		if game.save.owned.has(id):
+			continue
+		game.save.owned.append(id)
+	# já coloca em uso o que comprou
+	for it in items:
+		var id2 := str(it.id)
+		if it.has("shaft"):
+			game.save.cue = id2
+		elif it.has("wfx"):
+			game.save["wfx"] = id2
+		elif id2.begins_with("rb_"):
+			game.save["rail"] = id2
+		else:
+			game.save.felt = id2
+	game.write_save()
+	game.apply_felt()
+	if game.net != null:
+		game.net.send_hello()
+	refresh_top()
+	game.check_achs()
+	say("Itens de Natal comprados e já em uso!" if items.size() > 1 else "Comprado e já em uso!")
+	_event_refresh()
+	open_event()

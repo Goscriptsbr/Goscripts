@@ -330,6 +330,7 @@ func store_update_check() -> void:
 # e manda o "endereço" deste celular para o servidor avisar de convites, mensagens e presentes
 var _push_asked := false
 var push_token := ""
+var online_n := 0  # jogadores conectados (vem no welcome)
 var _push_at := 0
 var _push_err := ""
 func push_setup() -> void:
@@ -610,6 +611,7 @@ func _world_msg(m: Dictionary) -> void:
 	match str(m.get("t", "")):
 		"welcome":
 			server_ok = true
+			online_n = int(m.get("online", 0))
 			if push_token != "":
 				world_send({"t": "push_token", "token": push_token})
 			elif _push_err != "":

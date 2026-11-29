@@ -339,6 +339,28 @@ vec3 art2(int th, vec2 P, float t, out float e) {
 		float spk = twinkle(vec2(P.x * 1.5, P.y * 2.0 - t * 1.2), 0.2, t * 1.5);
 		c += vec3(0.6, 0.9, 1.0) * spk;
 		e = fl * 0.7 + spk;
+	} else if (th == 24) {
+		// BENGALA DE NATAL: listras de bengala doce, fita dourada, bolinhas de enfeite e flocos de neve
+		float sp = fract((P.x * 0.55 + P.y * 0.55) * 0.5 - t * 0.15);
+		c = mix(vec3(0.98, 0.96, 0.94), vec3(0.78, 0.04, 0.1), smoothstep(0.48, 0.52, sp) - smoothstep(0.92, 0.96, sp));
+		c = mix(c, vec3(0.1, 0.5, 0.2), smoothstep(0.02, 0.0, abs(sp - 0.25) - 0.03) * 0.9);
+		c *= 0.85 + 0.25 * smoothstep(1.0, 0.0, abs(P.y + 0.3));
+		float cell = floor(P.x / 3.6);
+		vec2 lc = vec2(mod(P.x, 3.6) - 1.8, P.y - 0.05 * sin(t * 2.0 + cell));
+		float om = smoothstep(0.62, 0.56, length(lc));
+		vec3 oc = vec3(0.85, 0.08, 0.12);
+		float hc = fract(cell * 0.37);
+		if (hc > 0.66) { oc = vec3(0.95, 0.75, 0.15); } else if (hc > 0.33) { oc = vec3(0.1, 0.6, 0.25); }
+		oc *= 0.6 + 0.6 * smoothstep(0.6, 0.0, length(lc - vec2(-0.2, 0.2)));
+		oc += vec3(1.0) * smoothstep(0.12, 0.0, length(lc - vec2(-0.22, 0.24)));
+		float cap = smoothstep(0.03, 0.0, abs(lc.y - 0.62) - 0.07) * step(abs(lc.x), 0.16);
+		c = mix(c, oc, om);
+		c = mix(c, vec3(1.0, 0.85, 0.4), cap);
+		float sn = twinkle(P * vec2(1.6, 2.4) + vec2(0.0, t * 0.4), 0.2, t);
+		c += vec3(1.0) * sn;
+		float gl = smoothstep(0.05, 0.0, abs(abs(P.y) - 0.86));
+		c = mix(c, vec3(1.0, 0.82, 0.35), gl);
+		e = om * 0.35 + sn + gl * 0.3 + cap * 0.4;
 	} else {
 		// INFINITO: diamante com facetas de arco-íris, símbolos ∞ brilhando e brilhos
 		vec2 q = P * vec2(0.9, 1.5);
@@ -431,6 +453,12 @@ vec3 grip2(int th, vec2 P, float t, out float e) {
 		c = vec3(0.02, 0.03, 0.08) * (0.7 + 0.5 * smoothstep(0.0, 0.5, dd));
 		c = mix(c, vec3(0.2, 0.6, 1.0), sm * (0.6 + 0.4 * sin(t * 6.0 + P.x)));
 		e = sm * 0.6;
+	} else if (th == 24) {
+		float ck = step(0.5, fract(P.x * 0.6 + P.y * 0.6));
+		c = mix(vec3(0.05, 0.3, 0.12), vec3(0.7, 0.05, 0.1), ck) * (0.75 + 0.3 * smoothstep(0.0, 0.5, dd));
+		float sm = smoothstep(0.05, 0.0, abs(dd - 0.5));
+		c = mix(c, vec3(1.0, 0.85, 0.4), sm * 0.8);
+		e = sm * 0.3;
 	} else {
 		float h = fract(P.x * 0.08 + P.y * 0.25 - t * 0.25);
 		c = mix(vec3(0.95), hue(h), 0.75) * (0.7 + 0.3 * tri(P.x * 0.6 + P.y * 0.3));
