@@ -792,7 +792,7 @@ func _build_main() -> void:
 		if not game.event_active():
 			return
 		var sz := snow.size
-		for i in 70:
+		for i in 46:
 			var fi := float(i)
 			var h1 := fposmod(sin(fi * 12.9898) * 43758.5453, 1.0)
 			var h2 := fposmod(sin(fi * 78.233) * 43758.5453, 1.0)
@@ -800,8 +800,7 @@ func _build_main() -> void:
 			var y := fposmod(h2 + fx_t * sp, 1.0) * (sz.y + 20.0) - 10.0
 			var x := h1 * sz.x + sin(fx_t * 0.8 + fi) * 14.0
 			var r := 1.4 + 2.4 * fposmod(sin(fi * 5.1) * 4375.5, 1.0)
-			snow.draw_circle(Vector2(x, y), r * 1.9, Color(1, 1, 1, 0.12))
-			snow.draw_circle(Vector2(x, y), r, Color(1, 1, 1, 0.8)))
+			snow.draw_circle(Vector2(x, y), r, Color(1, 1, 1, 0.75)))
 	s.add_child(snow)
 	hero_nodes.append(snow)
 	var shift := -(CARD_W + 40.0 - RAIL_W) / 2.0
@@ -3945,6 +3944,11 @@ func _shop_nudge(dir: int) -> void:
 
 func _process(delta: float) -> void:
 	anim_t += delta
+	# economia de bateria/calor: parado no lobby (sem tocar na tela) as animações rodam a 30 quadros;
+	# ao tocar, na partida, na loja etc. volta para 60
+	var want := 30 if (cur == "main" and not has_modal() and Time.get_ticks_msec() - _last_input_ms > 1500) else 0
+	if Engine.max_fps != want:
+		Engine.max_fps = want
 	_process_settings(delta)
 	if cur == "roleta" and wheel_rim != null:
 		wheel_rays.rotation += delta * 0.15
@@ -4032,7 +4036,12 @@ var _synth_release := false
 
 
 # arrastar o dedo em cima dos botões rola a lista (e não aperta o botão)
+var _last_input_ms := 0
+
+
 func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton or e is InputEventScreenTouch or e is InputEventScreenDrag or e is InputEventMouseMotion:
+		_last_input_ms = Time.get_ticks_msec()
 	var sv: ScrollContainer = shop_scroll if (cur == "shop" or cur == "inv") else (pass_scroll if cur == "passe" else null)
 	var vert := false
 	if cur == "amigos" and not has_modal():
@@ -4300,49 +4309,149 @@ func _shop_refresh() -> void:
 			tg.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 			tg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			vb.add_child(tg)
-		var owned: bool = game.save.owned.has(it.id) or it.id == "dk_classico" or it.id == "wf_confete" or it.id == "rb_padrao"
 		if shop_tab != "inv" and game.gift != null and game.gift.can_gift(it):
 			# botão rosa de presente no canto da prévia
 			var gb: Button = game.gift.gift_btn(game.gift.open_send.bind(it))
 			gb.position = Vector2(132, 96)
 			pv.add_child(gb)
-		var btn: Button
-		if shop_tab != "inv" and owned:
-			btn = mk_btn("✓ JÁ É SEU", 184, 56, Color("24303f"), 22)
-			btn.disabled = true
-		elif it.id == equipped:
-			btn = mk_btn("EM USO", 184, 56, GREEN, 24)
-			btn.disabled = true
-		elif owned:
-			btn = mk_btn("USAR", 184, 56, BLUE, 26)
-			btn.pressed.connect(_equip.bind(it.id))
-		elif it.has("pass"):
-			btn = mk_btn("PASSE • NÍVEL %d" % int(it.pass), 184, 56, GRAY, 18)
-			btn.disabled = true
-		else:
-			var gp: int = game.grana_price(it)
-			if gp > 0:
-				var hbx := HBoxContainer.new()
-				hbx.add_theme_constant_override("separation", 6)
-				vb.add_child(hbx)
-				btn = mk_btn("%d" % it.price, 110, 56, GOLD if game.save.coins >= it.price else RED, 22)
-				btn.pressed.connect(_buy.bind(it.id, it.price))
-				hbx.add_child(btn)
-				var gb := mk_btn("◆ %d" % gp, 68, 56, PURPLE if int(game.save.grana) >= gp else GRAY, 20)
-				gb.pressed.connect(_buy_grana.bind(it.id, gp, false))
-				hbx.add_child(gb)
-				continue
-			btn = mk_btn("COMPRAR  %d" % it.price, 184, 56, GOLD if game.save.coins >= it.price else RED, 22)
-			btn.pressed.connect(_buy.bind(it.id, it.price))
-		vb.add_child(btn)
+		var bbox := VBoxContainer.new()
+		vb.add_child(bbox)
+		card.set_meta("it", it)
+		card.set_meta("bb", bbox)
+		_card_fill_btn(card)
 	if tok == _shop_tok:
 		_shop_cur_done = true
 
 
+# botão(ões) e borda do cartão da loja conforme o que a pessoa tem / usa agora
+func _card_fill_btn(card: PanelContainer) -> void:
+	var it: Dictionary = card.get_meta("it")
+	var bb: VBoxContainer = card.get_meta("bb")
+	for ch in bb.get_children():
+		ch.queue_free()
+	var is_cue: bool = it.has("shaft")
+	var is_deck: bool = it.has("deck")
+	var is_wfx: bool = it.has("wfx")
+	var is_rail: bool = str(it.id).begins_with("rb_")
+	var equipped: String = game.save.cue if is_cue else ("dk_" + str(game.save.get("deck", "classico")) if is_deck else (str(game.save.get("wfx", "wf_confete")) if is_wfx else (str(game.save.get("rail", "rb_padrao")) if is_rail else game.save.felt)))
+	if is_cue and it.has("rare") and str(it.id).begins_with("e_"):
+		var rcol: Color = rare_color(str(it.rare))
+		card.add_theme_stylebox_override("panel", sbox(Color(0.04, 0.03, 0.09), 22, GOLD if it.id == equipped else rcol, 5 if it.id == equipped else 3, 10))
+	else:
+		card.add_theme_stylebox_override("panel", sbox(NAVY, 22, Color(1, 1, 1, 0.22) if it.id != equipped else GOLD, 3 if it.id != equipped else 5, 10))
+	var owned: bool = game.save.owned.has(it.id) or it.id == "dk_classico" or it.id == "wf_confete" or it.id == "rb_padrao"
+	var btn: Button
+	if shop_tab != "inv" and owned:
+		btn = mk_btn("✓ JÁ É SEU", 184, 56, Color("24303f"), 22)
+		btn.disabled = true
+	elif it.id == equipped:
+		btn = mk_btn("EM USO", 184, 56, GREEN, 24)
+		btn.disabled = true
+	elif owned:
+		btn = mk_btn("USAR", 184, 56, BLUE, 26)
+		btn.pressed.connect(_equip.bind(it.id))
+	elif it.has("pass"):
+		btn = mk_btn("PASSE • NÍVEL %d" % int(it.pass), 184, 56, GRAY, 18)
+		btn.disabled = true
+	else:
+		var gp: int = game.grana_price(it)
+		if gp > 0:
+			var hbx := HBoxContainer.new()
+			hbx.add_theme_constant_override("separation", 6)
+			bb.add_child(hbx)
+			btn = mk_btn("%d" % it.price, 110, 56, GOLD if game.save.coins >= it.price else RED, 22)
+			btn.pressed.connect(_buy.bind(it.id, it.price))
+			hbx.add_child(btn)
+			var gb := mk_btn("◆ %d" % gp, 68, 56, PURPLE if int(game.save.grana) >= gp else GRAY, 20)
+			gb.pressed.connect(_buy_grana.bind(it.id, gp, false))
+			hbx.add_child(gb)
+			return
+		btn = mk_btn("COMPRAR  %d" % it.price, 184, 56, GOLD if game.save.coins >= it.price else RED, 22)
+		btn.pressed.connect(_buy.bind(it.id, it.price))
+	bb.add_child(btn)
+
+
+# depois de usar/comprar: só troca os botões e bordas dos cartões (não remonta nem volta para o começo)
+func _shop_soft_refresh() -> void:
+	if not (cur == "shop" or cur == "inv") or shop_tab == "pack" or not _shop_cur_done:
+		_shop_refresh()
+		return
+	for c in shop_row.get_children():
+		if c.visible and c.has_meta("bb") and not c.is_queued_for_deletion():
+			_card_fill_btn(c)
+	_shop_cur_sig = _shop_sig()
+
+
 # miniatura de mesa: a mesa de verdade em escala pequena (mesmo pano, madeira, caçapas com prata e luz na madeira)
+# as miniaturas paradas (madeira, pano, tabelas, caçapas e bolas) são desenhadas UMA vez numa textura e
+# reaproveitadas: rolar a loja não precisa mais rodar os shaders do pano e da madeira em cada cartão
+var _pv_cache := {}          # "borda|mesa" -> Texture2D
+var _pv_holder: Node
+
+
 func _rail_preview(pv: Control, rd: Dictionary, felt: Dictionary) -> void:
 	var k := 184.0 / 1104.0
 	var ctr := Vector2(92, 66)
+	var key := "%s|%s" % [str(rd.get("id", "?")), str(felt.get("id", "?"))]
+	var tex: Texture2D = _pv_cache.get(key)
+	if tex == null:
+		if _pv_holder == null:
+			_pv_holder = Node.new()
+			add_child(_pv_holder)
+		var vp := SubViewport.new()
+		vp.size = Vector2i(368, 264)
+		vp.transparent_bg = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		vp.disable_3d = true
+		_pv_holder.add_child(vp)
+		var root2 := Control.new()
+		root2.scale = Vector2(2, 2)
+		root2.size = Vector2(184, 132)
+		vp.add_child(root2)
+		_rail_preview_static(root2, rd, felt, k, ctr)
+		tex = vp.get_texture()
+		_pv_cache[key] = tex
+	var tr := TextureRect.new()
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.texture = tex
+	tr.custom_minimum_size = Vector2(184, 132)
+	tr.size = Vector2(184, 132)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.add_child(tr)
+	var edge := str(rd.get("edge", ""))
+	if edge == "":
+		edge = str(felt.get("edge", ""))
+	var anim := str(felt.get("anim", ""))
+	if anim == "" and edge == "":
+		return
+	# camada animada (por cima): brilhos do pano e luz na madeira
+	var wood_r := Rect2(ctr - Vector2(1104, 604) * k / 2.0, Vector2(1104, 604) * k)
+	var frect := Rect2(ctr - Vector2(1012, 512) * k / 2.0, Vector2(1012, 512) * k)
+	var under := Control.new()
+	under.set_anchors_preset(Control.PRESET_FULL_RECT)
+	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fnu := func():
+		var t := fx_t
+		if anim != "":
+			for i in 12:
+				var hx := fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
+				var hy := fposmod(sin(float(i) * 78.233) * 43758.5453, 1.0)
+				var a := 0.5 + 0.5 * sin(t * 2.0 + float(i) * 1.7)
+				var col: Color = {"stars": Color(1, 0.95, 0.8), "aurora": Color(0.4, 1, 0.75), "matrix": Color(0.2, 1, 0.45), "lava": Color(1, 0.55, 0.15), "sakura": Color(1, 0.85, 0.9), "sea": Color(0.8, 1, 1), "storm": Color(0.75, 0.85, 1), "glints": Color(1, 1, 1), "snow": Color(1, 1, 1)}.get(anim, Color.WHITE)
+				var p := frect.position + Vector2(8 + hx * (frect.size.x - 16), 6 + fposmod(hy + (t * 0.08 if anim in ["matrix", "sakura", "storm", "snow"] else (-t * 0.06 if anim in ["lava", "sea"] else 0.0)), 1.0) * (frect.size.y - 12))
+				under.draw_circle(p, 0.8 + a, Color(col.r, col.g, col.b, 0.3 + 0.45 * a))
+		if edge != "":
+			under.draw_set_transform(ctr, 0.0, Vector2(k, k))
+			game.draw_table_preview(under, rd, felt, true)
+			under.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	under.draw.connect(fnu)
+	pv.add_child(under)
+	fx_nodes.append(under)
+	var _u = wood_r
+
+
+func _rail_preview_static(pv: Control, rd: Dictionary, felt: Dictionary, k: float, ctr: Vector2) -> void:
 	var wood := ColorRect.new()
 	wood.size = Vector2(1104, 604) * k
 	wood.position = ctr - wood.size / 2.0
@@ -4368,48 +4477,18 @@ func _rail_preview(pv: Control, rd: Dictionary, felt: Dictionary) -> void:
 	fm.set_shader_parameter("accent2", felt.get("accent2", Color.WHITE))
 	fr.material = fm
 	pv.add_child(fr)
-	var edge := str(rd.get("edge", ""))
-	if edge == "":
-		edge = str(felt.get("edge", ""))
-	var anim := str(felt.get("anim", ""))
 	var top := Control.new()
-	top.set_anchors_preset(Control.PRESET_FULL_RECT)
+	top.size = Vector2(184, 132)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frect := Rect2(fr.position, fr.size)
-	# camada de baixo (anima): brilhos do pano e luz na madeira
-	var under := Control.new()
-	under.set_anchors_preset(Control.PRESET_FULL_RECT)
-	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fnu := func():
-		var t := fx_t
-		if anim != "":
-			for i in 12:
-				var hx := fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
-				var hy := fposmod(sin(float(i) * 78.233) * 43758.5453, 1.0)
-				var a := 0.5 + 0.5 * sin(t * 2.0 + float(i) * 1.7)
-				var col: Color = {"stars": Color(1, 0.95, 0.8), "aurora": Color(0.4, 1, 0.75), "matrix": Color(0.2, 1, 0.45), "lava": Color(1, 0.55, 0.15), "sakura": Color(1, 0.85, 0.9), "sea": Color(0.8, 1, 1), "storm": Color(0.75, 0.85, 1), "glints": Color(1, 1, 1)}.get(anim, Color.WHITE)
-				var p := frect.position + Vector2(8 + hx * (frect.size.x - 16), 6 + fposmod(hy + (t * 0.08 if anim in ["matrix", "sakura", "storm"] else (-t * 0.06 if anim in ["lava", "sea"] else 0.0)), 1.0) * (frect.size.y - 12))
-				under.draw_circle(p, 0.8 + a, Color(col.r, col.g, col.b, 0.3 + 0.45 * a))
-		if edge != "":
-			under.draw_set_transform(ctr, 0.0, Vector2(k, k))
-			game.draw_table_preview(under, rd, felt, true)
-			under.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	under.draw.connect(fnu)
-	pv.add_child(under)
-	# camada de cima (parada, desenha uma vez só): tabelas, caçapas com prata, marcações e bolas
-	var fnt := func():
+	top.draw.connect(func():
 		top.draw_set_transform(ctr, 0.0, Vector2(k, k))
 		game.draw_table_preview(top, rd, felt, false)
-		# bolas no tamanho de verdade (um pouco maiores para aparecer bem)
 		for b in [[Vector2(-250, 0), Color("f4f4ee")], [Vector2(150, -30), Color("d12a1e")], [Vector2(200, 25), Color("1a4fb4")], [Vector2(205, -45), Color("f2c230")]]:
 			top.draw_circle(b[0] + Vector2(0, 8), 34, Color(0, 0, 0, 0.35))
 			top.draw_circle(b[0], 32, b[1])
 			top.draw_circle(b[0] + Vector2(-10, -12), 9, Color(1, 1, 1, 0.55))
-		top.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	top.draw.connect(fnt)
+		top.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE))
 	pv.add_child(top)
-	if anim != "" or edge != "":
-		fx_nodes.append(under)
 
 
 # mesa de verdade em miniatura dentro de um espaço de largura w (prêmios do passe, janela de prêmio)
@@ -4448,18 +4527,18 @@ func _equip(id: String) -> void:
 		game.write_save()
 		game.apply_felt()
 		game.net.send_hello()
-		_shop_refresh()
+		_shop_soft_refresh()
 		return
 	if id.begins_with("wf_"):
 		game.save["wfx"] = id
 		game.write_save()
-		_shop_refresh()
+		_shop_soft_refresh()
 		game.play_victory()
 		return
 	if id.begins_with("dk_"):
 		game.save.deck = id.substr(3)
 		game.write_save()
-		_shop_refresh()
+		_shop_soft_refresh()
 		return
 	var is_felt := false
 	for f in game.FELTS:
@@ -4472,7 +4551,7 @@ func _equip(id: String) -> void:
 	else:
 		game.save.cue = id
 	game.write_save()
-	_shop_refresh()
+	_shop_soft_refresh()
 
 
 func _buy_grana(id: String, gp: int, month: bool) -> void:
@@ -6776,8 +6855,7 @@ func _draw_garland(c: Control, w: float, y: float) -> void:
 		prev = p
 		var col: Color = cols[i % cols.size()]
 		var on := 1.0 if fposmod(fx_t * 1.5 - float(i) * 0.35, 2.6) < 1.5 else 0.3
-		c.draw_circle(p + Vector2(0, 7), 11.0, Color(col.r, col.g, col.b, 0.18 * on))
-		c.draw_rect(Rect2(p + Vector2(-2.5, 0), Vector2(5, 4)), Color(0.3, 0.3, 0.3))
+		c.draw_circle(p + Vector2(0, 7), 10.0, Color(col.r, col.g, col.b, 0.18 * on))
 		c.draw_circle(p + Vector2(0, 8), 5.0, Color(col.r * on + 0.08, col.g * on + 0.08, col.b * on + 0.08))
 		c.draw_circle(p + Vector2(-1.5, 6.5), 1.5, Color(1, 1, 1, 0.7 * on))
 

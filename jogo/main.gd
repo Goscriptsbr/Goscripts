@@ -5595,7 +5595,92 @@ func _side_av(i: int) -> Array:
 const AVS = preload("res://avatars.gd")
 
 
+# 2x2: cada placa é um time; mostra os dois nomes, destaca quem está jogando agora e o grupo do time
+func _draw_team_panel(i: int) -> void:
+	var x := 90.0 + i * 430.0
+	var w := 410.0
+	var h := 78.0
+	var right := i == 1
+	var t := Time.get_ticks_msec() / 1000.0
+	var active := i == turn and st != St.OVER
+	var mine: bool = mode == Mode.ONLINE and i == net_seat % 2
+	var tcol := Color("3d8bff") if mine else Color("ff4d4d")
+	if mode != Mode.ONLINE:
+		tcol = Color("3d8bff") if i == 0 else Color("ff4d4d")
+	var r := Rect2(x, 4, w, h)
+	var bg: StyleBoxFlat = ui.sbox(Color(0.04, 0.07, 0.12, 0.9), 18, Color(1, 0.8, 0.25, 0.85 + 0.15 * sin(t * 5.0)) if active else Color(tcol.r, tcol.g, tcol.b, 0.55), 3 if active else 2)
+	bg.shadow_color = Color(1.0, 0.7, 0.15, 0.35) if active else Color(0, 0, 0, 0.35)
+	bg.shadow_size = 10 if active else 4
+	hud.draw_style_box(bg, r)
+	# faixa da cor do time na borda de fora
+	var strip := Rect2(x + 3, 10, 6, h - 12) if not right else Rect2(x + w - 9, 10, 6, h - 12)
+	hud.draw_style_box(ui.sbox(tcol, 3), strip)
+	var team_lab := ("SEU TIME" if mine else "ADVERSÁRIOS") if mode == Mode.ONLINE else ("TIME %d" % (i + 1))
+	var tlw: float = font.get_string_size(team_lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 16.0
+	var tlp := Vector2(x + 18, -4) if not right else Vector2(x + w - tlw - 18, -4)
+	hud.draw_style_box(ui.sbox(tcol.darkened(0.2), 8, Color(1, 1, 1, 0.4), 1), Rect2(tlp, Vector2(tlw, 16)))
+	hud.draw_string(font, tlp + Vector2(0, 12), team_lab, HORIZONTAL_ALIGNMENT_CENTER, tlw, 11, Color.WHITE)
+	# os dois jogadores do time
+	for k in 2:
+		var seat := i + k * 2
+		var now: bool = active and shooter() == seat
+		var ry := 16.0 + k * 30.0
+		var rowr := Rect2(x + 14, ry, 196, 28) if not right else Rect2(x + w - 210, ry, 196, 28)
+		if now:
+			hud.draw_style_box(ui.sbox(Color(1.0, 0.8, 0.25, 0.22), 14, Color(1.0, 0.85, 0.3, 0.9), 2), rowr)
+		var ac := Vector2(rowr.position.x + 16, ry + 14) if not right else Vector2(rowr.end.x - 16, ry + 14)
+		var pa: Array = _seat_av4(seat)
+		AVS.draw(hud, ac, 12, str(pa[0]), str(pa[1]), t)
+		if now and timer_active():
+			var fr := clampf(turn_left / float(TURN_TIME), 0.0, 1.0)
+			var rc := Color("3ddc84") if fr > 0.5 else (Color("ffb020") if fr > 0.25 else Color("ff4040"))
+			hud.draw_arc(ac, 15, -PI / 2.0, -PI / 2.0 + TAU * fr, 28, rc, 3.0)
+		var nm := str(seat_names[seat]) if seat < seat_names.size() else "?"
+		if mode == Mode.ONLINE and seat == net_seat:
+			nm = "Você"
+		elif bot_seats.has(seat):
+			nm = "IA"
+		nm = nm.left(13)
+		var chip := "JOGANDO" + (("  %ds" % maxi(0, int(ceil(turn_left)))) if timer_active() else "")
+		var cw: float = (font.get_string_size(chip, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 12.0) if now else 0.0
+		var nwid := rowr.size.x - 40.0 - (cw + 6.0 if now else 0.0)
+		var nx := rowr.position.x + 34 if not right else rowr.end.x - 34 - nwid
+		var nal := HORIZONTAL_ALIGNMENT_LEFT if not right else HORIZONTAL_ALIGNMENT_RIGHT
+		var nfs := 16
+		while nfs > 12 and font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > nwid:
+			nfs -= 1
+		hud.draw_string(font, Vector2(nx, ry + 20), nm, nal, nwid, nfs, Color.WHITE if (now or not active) else Color(1, 1, 1, 0.55))
+		if now:
+			var cp := Vector2(rowr.end.x - cw - 4, ry + 6) if not right else Vector2(rowr.position.x + 4, ry + 6)
+			hud.draw_style_box(ui.sbox(Color("f4c542"), 8), Rect2(cp, Vector2(cw, 16)))
+			hud.draw_string(font, cp + Vector2(0, 12), chip, HORIZONTAL_ALIGNMENT_CENTER, cw, 11, Color("2a1a00"))
+	# grupo do time: etiqueta grande + bolas que faltam
+	var g: int = groups[i]
+	var gx := x + 222.0 if not right else x + 12.0
+	if g == -1:
+		hud.draw_string(font, Vector2(gx, 36), "MESA ABERTA", HORIZONTAL_ALIGNMENT_CENTER, 176, 15, Color(1, 1, 1, 0.8))
+		hud.draw_string(font, Vector2(gx, 56), "qualquer bola menos a 8", HORIZONTAL_ALIGNMENT_CENTER, 176, 12, Color(1, 1, 1, 0.55))
+	else:
+		var gtxt := "LISAS" if g == 0 else "LISTRADAS"
+		var gcol := Color("2f6fd8") if g == 0 else Color("c9343e")
+		if remaining(g) == 0:
+			gtxt = "VALENDO A 8!"
+			gcol = Color("111111")
+		hud.draw_style_box(ui.sbox(gcol, 10, Color(1, 1, 1, 0.55), 1), Rect2(gx + 18, 14, 140, 22))
+		hud.draw_string(font, Vector2(gx + 18, 31), gtxt, HORIZONTAL_ALIGNMENT_CENTER, 140, 15, Color.WHITE)
+		var lst: Array = [1, 2, 3, 4, 5, 6, 7] if g == 0 else [9, 10, 11, 12, 13, 14, 15]
+		if remaining(g) == 0:
+			mini_ball(Vector2(gx + 88, 57), BLACK, 1.0)
+		else:
+			for k in lst.size():
+				var bb := get_ball(lst[k])
+				mini_ball(Vector2(gx + 19 + k * 23, 57), lst[k], 1.0 if bb.on else 0.18)
+
+
 func _draw_player_panel(i: int) -> void:
+	if net4 and seat_names.size() >= 4:
+		_draw_team_panel(i)
+		return
 	var x := 90.0 + i * 430.0
 	var w := 410.0
 	var h := 66.0
