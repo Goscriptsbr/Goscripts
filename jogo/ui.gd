@@ -1341,6 +1341,10 @@ func _track(h: Control) -> PanelContainer:
 func _section(t: String) -> Label:
 	var l := mk_lbl(t, 13, Color("f4c542"), 2)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.draw.connect(func():
+		var tw := ThemeDB.fallback_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10.0
+		var y := l.size.y * 0.55
+		l.draw_line(Vector2(tw, y), Vector2(l.size.x, y), Color(0.96, 0.77, 0.26, 0.25), 1.0))
 	return l
 
 
@@ -1625,7 +1629,7 @@ func _build_online() -> void:
 	pv.alignment = BoxContainer.ALIGNMENT_CENTER
 	rp.add_child(margin(pv, 16))
 	radar = Control.new()
-	radar.custom_minimum_size = Vector2(600, 300)
+	radar.custom_minimum_size = Vector2(620, 350)
 	radar.draw.connect(_draw_seats)
 	pv.add_child(radar)
 	lobby_info = HBoxContainer.new()
@@ -2156,23 +2160,63 @@ func online_wait(have: int, need: int, left_ms: int) -> void:
 # mesa com os lugares: mostra quem já entrou e quanto falta para a IA completar
 func _draw_seats() -> void:
 	var r := Rect2(Vector2.ZERO, radar.size)
-	var c := r.get_center() + Vector2(0, -6)
+	var c := r.get_center() + Vector2(0, 4)
 	var f: Font = ThemeDB.fallback_font
 	var busy: bool = _online_busy() or game.net.active
 	var four: bool = game.net_team
 	var truco: bool = game.net_game == "truco"
-	var tw := 330.0
-	var th := 140.0
+	var tw := 300.0
+	var th := 150.0
 	var tr := Rect2(c - Vector2(tw, th) / 2.0, Vector2(tw, th))
-	radar.draw_style_box(sbox(Color("5a3418"), 60), tr.grow(10))
-	radar.draw_style_box(sbox(Color("8b0f22") if truco else Color("0e6b3a"), 54), tr)
+	# luz de cima sobre a mesa
+	for k in 6:
+		radar.draw_circle(c, 220.0 - k * 26.0, Color(1.0, 0.85, 0.5, 0.025))
+	# sombra
+	radar.draw_style_box(sbox(Color(0, 0, 0, 0.45), 46), tr.grow(18).grow_individual(0, -6, 0, 10))
+	var felt_l: Color = Color("c02035") if truco else Color(game.felt_def().get("light", Color("1f8a4c")))
+	var felt_d: Color = Color("5a0a14") if truco else Color(game.felt_def().get("dark", Color("0b4a28")))
+	# madeira com brilho em cima
+	radar.draw_style_box(sbox(Color("3a1e0c"), 40), tr.grow(17))
+	radar.draw_style_box(sbox(Color("6b3a18"), 38), tr.grow(14))
+	radar.draw_style_box(sbox(Color("8a5126"), 36), Rect2(tr.position + Vector2(-14, -14), Vector2(tw + 28, 16)).grow_individual(-20, 0, -20, 0))
+	# tabela (borracha) e pano com luz no meio
+	radar.draw_style_box(sbox(felt_d.darkened(0.25), 30), tr.grow(4))
+	radar.draw_style_box(sbox(felt_d, 28), tr)
+	for k in 9:
+		var g := 1.0 - k / 9.0
+		radar.draw_style_box(sbox(felt_d.lerp(felt_l, 0.12 + 0.085 * k), int(24 * g) + 8), tr.grow(-6.0 - k * 6.0))
+	if not truco:
+		# caçapas e losangos
+		for pk in [Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1)]:
+			var pp := c + Vector2(pk.x * (tw / 2.0 - 4.0), pk.y * (th / 2.0 - 2.0))
+			radar.draw_circle(pp, 11, Color(0, 0, 0, 0.9))
+			radar.draw_arc(pp, 11, 0, TAU, 20, Color(0.75, 0.75, 0.8, 0.6), 2.0)
+		for dx in [-0.5, -0.25, 0.25, 0.5]:
+			for sy in [-1.0, 1.0]:
+				radar.draw_circle(c + Vector2(dx * tw, sy * (th / 2.0 + 9.0)), 2.2, Color(1, 0.95, 0.8, 0.8))
+		# bolinhas no pano
+		var bc := [Color("f2c21b"), Color("1f4fbf"), Color("d0281f"), Color("111111"), Color("1e8a3c")]
+		for i in 5:
+			var bp := c + Vector2(70 + (i % 3) * 13.0, -12 + (i / 3) * 14.0 + (i % 3) * 7.0 - 7.0)
+			radar.draw_circle(bp + Vector2(1.5, 2), 6.5, Color(0, 0, 0, 0.3))
+			radar.draw_circle(bp, 6.5, bc[i])
+			radar.draw_circle(bp + Vector2(-2, -2), 2, Color(1, 1, 1, 0.6))
+		radar.draw_circle(c + Vector2(-80, 0), 6.5, Color(0.97, 0.97, 0.95))
+	else:
+		# cartas viradas no meio da mesa de truco
+		for i in 3:
+			var cp := c + Vector2(-46 + i * 46, 0)
+			radar.draw_set_transform(cp, (i - 1) * 0.18, Vector2.ONE)
+			radar.draw_style_box(sbox(Color("f6f1e6"), 5, Color(0, 0, 0, 0.3), 1), Rect2(-17, -24, 34, 48))
+			radar.draw_style_box(sbox(Color("1d3f8a"), 4), Rect2(-13, -20, 26, 40))
+			radar.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if busy:
 		for k in 3:
 			var ph := fposmod(fx_t * 0.5 + k / 3.0, 1.0)
-			radar.draw_arc(c, 20.0 + ph * 120.0, 0, TAU, 48, Color(0.5, 0.9, 1.0, 0.45 * (1.0 - ph)), 2.0)
-	var seats: Array = [c + Vector2(0, th / 2.0 + 30), c + Vector2(0, -th / 2.0 - 30)]
+			radar.draw_arc(c, 30.0 + ph * 150.0, 0, TAU, 56, Color(0.5, 0.9, 1.0, 0.5 * (1.0 - ph)), 2.5)
+	var seats: Array = [c + Vector2(0, th / 2.0 + 44), c + Vector2(0, -th / 2.0 - 44)]
 	if four:
-		seats = [c + Vector2(0, th / 2.0 + 30), c + Vector2(tw / 2.0 + 34, 0), c + Vector2(0, -th / 2.0 - 30), c + Vector2(-tw / 2.0 - 34, 0)]
+		seats = [c + Vector2(0, th / 2.0 + 44), c + Vector2(tw / 2.0 + 62, 0), c + Vector2(0, -th / 2.0 - 44), c + Vector2(-tw / 2.0 - 62, 0)]
 	var have: int = wait_have if (four and busy) else 1
 	# quem está em cada lugar (visão: 0 = você embaixo, 2 = parceiro em cima)
 	var vnames: Array = ["", "", "", ""]
@@ -2184,7 +2228,6 @@ func _draw_seats() -> void:
 		for k in ms.size():
 			if str(ms[k].code) == game.my_code():
 				mi = k
-		# lugar de cada um: time do dono nos lugares 0 e 2, o outro time em 1 e 3
 		var absd: Array = []
 		var used := [0, 0]
 		for k in ms.size():
@@ -2211,40 +2254,61 @@ func _draw_seats() -> void:
 	for i in seats.size():
 		var p: Vector2 = seats[i]
 		var filled: bool = bool(vfill[i]) or (game.net.active)
-		var col: Color = Color("2f7fd6") if i % 2 == 0 else Color("c0392b")
-		radar.draw_circle(p + Vector2(0, 3), 26, Color(0, 0, 0, 0.35))
-		if filled:
-			radar.draw_circle(p, 26, col)
-			radar.draw_arc(p, 26, 0, TAU, 32, Color.WHITE, 3.0)
-			radar.draw_circle(p + Vector2(0, -6), 8, Color.WHITE)
-			radar.draw_colored_polygon(_arcpoly(p + Vector2(0, 16), 14), Color.WHITE)
+		var mine_team: bool = i % 2 == 0
+		var col: Color = Color("2f8fff") if mine_team else Color("ff4a4a")
+		radar.draw_circle(p + Vector2(0, 4), 31, Color(0, 0, 0, 0.4))
+		if i == 0:
+			radar.draw_circle(p, 34, Color(col.r, col.g, col.b, 0.25 + 0.1 * sin(fx_t * 3.0)))
+			AV.draw(radar, p, 28, str(game.save.get("av", "b8")), str(game.save.get("frame", "simples")), fx_t)
+		elif filled:
+			radar.draw_circle(p, 30, col.darkened(0.45))
+			radar.draw_circle(p, 26, col.darkened(0.15))
+			radar.draw_circle(p + Vector2(0, -6), 9, Color.WHITE)
+			radar.draw_colored_polygon(_arcpoly(p + Vector2(0, 17), 15), Color.WHITE)
+			radar.draw_arc(p, 30, 0, TAU, 40, col.lightened(0.3), 3.0)
 		else:
-			var pul := 0.5 + 0.5 * sin(fx_t * 4.0 + i)
-			radar.draw_circle(p, 26, Color(0.1, 0.13, 0.18, 0.95))
-			radar.draw_arc(p, 26, 0, TAU, 32, Color(1, 1, 1, 0.25 + 0.4 * pul), 2.5)
-			radar.draw_string(f, p + Vector2(-26, 9), "?", HORIZONTAL_ALIGNMENT_CENTER, 52, 26, Color(1, 1, 1, 0.5 + 0.4 * pul))
-		var lab := "VOCÊ" if i == 0 else ("JOGADOR" if filled else ("VAGA (IA)" if in_lobby() else "..."))
+			var pul := 0.5 + 0.5 * sin(fx_t * 3.5 + i)
+			radar.draw_circle(p, 30, Color(0.06, 0.09, 0.14, 0.95))
+			var segs := 16
+			for k in segs:
+				if k % 2 == 0:
+					var a0 := float(k) / segs * TAU + fx_t * 0.6
+					radar.draw_arc(p, 30, a0, a0 + TAU / segs, 6, Color(col.r, col.g, col.b, 0.35 + 0.45 * pul), 3.0)
+			radar.draw_rect(Rect2(p + Vector2(-9, -2), Vector2(18, 4)), Color(1, 1, 1, 0.45 + 0.4 * pul))
+			radar.draw_rect(Rect2(p + Vector2(-2, -9), Vector2(4, 18)), Color(1, 1, 1, 0.45 + 0.4 * pul))
+		var lab := "VOCÊ" if i == 0 else ("JOGADOR" if filled else ("VAGA • IA" if in_lobby() else "PROCURANDO"))
 		if four and i == 2:
-			lab = "PARCEIRO" if filled else ("VAGA (IA)" if in_lobby() else "PARCEIRO?")
+			lab = "PARCEIRO" if filled else ("VAGA • IA" if in_lobby() else "PARCEIRO")
 		if vfriend[i]:
 			lab = str(vnames[i]).substr(0, 12).to_upper()
-			radar.draw_arc(p, 31, 0, TAU, 36, Color("3ddc84"), 3.0)
-		var lp2: Vector2 = p + Vector2(-60, -34)
-		if i == 0:
-			lp2 = p + Vector2(-60, 46)
-		elif four and (i == 1 or i == 3):
-			lp2 = p + Vector2(-60, 46)
-		radar.draw_string(f, lp2, lab, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color(1, 1, 1, 0.85))
+			radar.draw_arc(p, 35, 0, TAU, 40, Color("3ddc84"), 3.0)
+		# plaquinha do nome
+		var tsz := f.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 22.0
+		var pr := Rect2(p + Vector2(-tsz / 2.0, 34), Vector2(tsz, 22))
+		if i != 0 and not (four and (i == 1 or i == 3)):
+			pr.position.y = p.y - 34 - 26
+		radar.draw_style_box(sbox(Color(0.02, 0.04, 0.08, 0.9), 11, Color(col.r, col.g, col.b, 0.8 if filled else 0.35), 2), pr)
+		radar.draw_string(f, pr.position + Vector2(0, 16), lab, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 13, Color(1, 1, 1, 0.95 if filled else 0.6))
+	if four:
+		radar.draw_string(f, Vector2(14, r.size.y - 12), "● SEU TIME", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("6fb4ff"))
+		radar.draw_string(f, Vector2(r.size.x - 130, r.size.y - 12), "ADVERSÁRIOS ●", HORIZONTAL_ALIGNMENT_RIGHT, 116, 14, Color("ff7a7a"))
 	# centro: contagem da IA ou VS
 	if four and busy and wait_left >= 0.0:
 		var s := int(ceil(wait_left))
-		radar.draw_circle(c, 40, Color(0, 0, 0, 0.55))
-		radar.draw_arc(c, 40, -PI / 2.0, -PI / 2.0 + TAU * clampf(wait_left / 40.0, 0.0, 1.0), 40, Color("f4c542"), 5.0)
+		radar.draw_circle(c, 42, Color(0, 0, 0, 0.6))
+		radar.draw_arc(c, 42, -PI / 2.0, -PI / 2.0 + TAU * clampf(wait_left / 40.0, 0.0, 1.0), 40, Color("f4c542"), 5.0)
 		radar.draw_string(f, c + Vector2(-40, 12), str(s), HORIZONTAL_ALIGNMENT_CENTER, 80, 34, Color.WHITE)
-		radar.draw_string(f, c + Vector2(-100, 60), "IA ENTRA EM %ds" % s, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, Color("ffe066"))
+		radar.draw_string_outline(f, c + Vector2(-100, 64), "IA ENTRA EM %ds" % s, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, 4, Color(0, 0, 0, 0.7))
+		radar.draw_string(f, c + Vector2(-100, 64), "IA ENTRA EM %ds" % s, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, Color("ffe066"))
 	else:
-		radar.draw_string_outline(f, c + Vector2(-60, 14), "VS", HORIZONTAL_ALIGNMENT_CENTER, 120, 40, 6, Color(0, 0, 0, 0.6))
-		radar.draw_string(f, c + Vector2(-60, 14), "VS", HORIZONTAL_ALIGNMENT_CENTER, 120, 40, Color("f4c542"))
+		var vc := c if truco else c + Vector2(-8, 0)
+		radar.draw_circle(vc, 34, Color(0, 0, 0, 0.35))
+		radar.draw_circle(vc, 30, Color("1a1206"))
+		radar.draw_arc(vc, 30, 0, TAU, 40, Color("f4c542"), 3.0)
+		radar.draw_arc(vc, 36, fx_t, fx_t + PI * 0.6, 20, Color(1, 0.85, 0.4, 0.7), 2.0)
+		radar.draw_arc(vc, 36, fx_t + PI, fx_t + PI * 1.6, 20, Color(1, 0.85, 0.4, 0.7), 2.0)
+		radar.draw_string_outline(f, vc + Vector2(-40, 11), "VS", HORIZONTAL_ALIGNMENT_CENTER, 80, 30, 5, Color("3a2402"))
+		radar.draw_string(f, vc + Vector2(-40, 11), "VS", HORIZONTAL_ALIGNMENT_CENTER, 80, 30, Color("ffd34a"))
 
 
 func _online_team(t: bool) -> void:
