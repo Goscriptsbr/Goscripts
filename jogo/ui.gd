@@ -1595,11 +1595,11 @@ func _build_online() -> void:
 	screens["online"].add_child(online_bg_truco)
 	screens["online"].move_child(online_bg_truco, 1)
 	var hd := Control.new()
-	hd.custom_minimum_size = Vector2(700, 64)
+	hd.custom_minimum_size = Vector2(700, 58)
 	hd.draw.connect(func():
 		var f: Font = ThemeDB.fallback_font
-		hd.draw_string_outline(f, Vector2(0, 50), "JOGAR ONLINE", HORIZONTAL_ALIGNMENT_CENTER, 700, 50, 10, Color("3a2402"))
-		hd.draw_string(f, Vector2(0, 50), "JOGAR ONLINE", HORIZONTAL_ALIGNMENT_CENTER, 700, 50, Color("f7c33a")))
+		hd.draw_string_outline(f, Vector2(0, 44), "JOGAR ONLINE", HORIZONTAL_ALIGNMENT_CENTER, 700, 44, 10, Color("3a2402"))
+		hd.draw_string(f, Vector2(0, 44), "JOGAR ONLINE", HORIZONTAL_ALIGNMENT_CENTER, 700, 44, Color("f7c33a")))
 	v.add_child(hd)
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 18)
@@ -1635,7 +1635,7 @@ func _build_online() -> void:
 	rule_online_box = VBoxContainer.new()
 	rule_online_box.add_theme_constant_override("separation", 4)
 	lv.add_child(rule_online_box)
-	rule_online_box.add_child(_section("REGRA  (SALAS COM AMIGOS)"))
+	rule_online_box.add_child(_section("REGRA  (SÓ COM AMIGOS)"))
 	var rs := HBoxContainer.new()
 	rs.add_theme_constant_override("separation", 8)
 	rule_online_box.add_child(_track(rs))
@@ -1645,10 +1645,12 @@ func _build_online() -> void:
 		rule_cards.append({"r": r, "b": rb})
 		rs.add_child(rb)
 	call_deferred("_paint_rules")
-	lv.add_child(_section("CONEXÃO"))
+	# conexão: o normal é internet; o Wi-Fi (sem internet) fica num link discreto lá embaixo
 	var cs := HBoxContainer.new()
 	cs.add_theme_constant_override("separation", 10)
-	lv.add_child(_track(cs))
+	var cst := _track(cs)
+	cst.visible = false
+	lv.add_child(cst)
 	for k in [["world", "INTERNET"], ["lan", "MESMO WI-FI"]]:
 		var mb := mk_btn(k[1], 186, 44, GRAY, 18)
 		mb.pressed.connect(_online_mode.bind(k[0]))
@@ -1673,6 +1675,15 @@ func _build_online() -> void:
 	bet_hint_on.custom_minimum_size = Vector2(390, 0)
 	bet_hint_on.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lv.add_child(bet_hint_on)
+	wifi_link = Button.new()
+	wifi_link.flat = true
+	wifi_link.focus_mode = Control.FOCUS_NONE
+	wifi_link.add_theme_font_size_override("font_size", 15)
+	wifi_link.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0, 0.85))
+	wifi_link.add_theme_color_override("font_hover_color", Color(0.8, 0.95, 1.0))
+	wifi_link.text = "Sem internet? Jogue no mesmo Wi-Fi  ›"
+	wifi_link.pressed.connect(func(): _online_mode("world" if online_mode == "lan" else "lan"))
+	lv.add_child(wifi_link)
 	# ---- painel de busca
 	var rp := PanelContainer.new()
 	rp.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.9), 26, Color("5aa9ff"), 3, 14))
@@ -1682,7 +1693,7 @@ func _build_online() -> void:
 	pv.alignment = BoxContainer.ALIGNMENT_CENTER
 	rp.add_child(margin(pv, 16))
 	radar = Control.new()
-	radar.custom_minimum_size = Vector2(620, 350)
+	radar.custom_minimum_size = Vector2(620, 330)
 	radar.draw.connect(_draw_seats)
 	pv.add_child(radar)
 	lobby_info = HBoxContainer.new()
@@ -1694,18 +1705,18 @@ func _build_online() -> void:
 	lobby_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	lobby_row.custom_minimum_size = Vector2(600, 38)
 	pv.add_child(lobby_row)
-	online_lbl = mk_lbl("", 19, Color(1, 1, 1, 0.92), 3)
-	online_lbl.custom_minimum_size = Vector2(600, 50)
+	online_lbl = mk_lbl("", 16, Color(1, 1, 1, 0.85), 3)
+	online_lbl.custom_minimum_size = Vector2(600, 40)
 	online_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pv.add_child(online_lbl)
 	var sbr := HBoxContainer.new()
 	sbr.add_theme_constant_override("separation", 12)
 	sbr.alignment = BoxContainer.ALIGNMENT_CENTER
 	pv.add_child(sbr)
-	search_btn = mk_btn("CANCELAR BUSCA", 300, 58, RED, 22)
+	search_btn = mk_btn("CANCELAR BUSCA", 300, 54, RED, 22)
 	search_btn.pressed.connect(_online_toggle_search)
 	sbr.add_child(search_btn)
-	start_btn = mk_btn("JOGAR AGORA", 300, 58, Color("e67e22"), 22)
+	start_btn = mk_btn("JOGAR AGORA", 300, 54, Color("e67e22"), 22)
 	start_btn.pressed.connect(func():
 		game.net.world_send({"t": "lstart"})
 		online_status("Sorteando a chave do torneio..." if bool(lobby.get("tour", false)) else "Montando a mesa com seu lobby..."))
@@ -1734,11 +1745,12 @@ func _build_online() -> void:
 	var jb := mk_btn("ENTRAR", 130, 50, BLUE, 20)
 	jb.pressed.connect(_online_join)
 	mr.add_child(jb)
-	var back := mk_btn("◀  VOLTAR", 220, 54, GRAY, 24)
+	var back := mk_btn("◀  VOLTAR", 220, 50, GRAY, 22)
 	back.pressed.connect(_online_back)
 	v.add_child(back)
 
 
+var wifi_link: Button
 var online_bg_truco: TextureRect
 var wait_have := 1
 var wait_need := 2
@@ -1903,7 +1915,7 @@ func lobby_update(m: Dictionary) -> void:
 		if bool(m.get("searching", false)):
 			online_status("Lobby pronto! Procurando adversários... a IA completa se demorar.")
 		elif (m.members as Array).size() < 2:
-			online_status("Lobby criado! Chame amigos em AMIGOS • CONVIDAR (botão CHAMAR P/ LOBBY).")
+			online_status("Sala criada! Convide seus amigos pelo botão AMIGOS.")
 		elif game.net_team:
 			online_status("%d no lobby. Toque no nome (⇄) para trocar de time. JOGAR AGORA começa já (a IA completa)." % (m.members as Array).size())
 		else:
@@ -2098,15 +2110,14 @@ func _lobby_info_paint() -> void:
 	if not in_lobby():
 		return
 	var is_t: bool = bool(lobby.get("tour", false))
-	var gname := "TRUCO" if str(lobby.get("game", "")) == "truco" else "SINUCA"
-	var mesa := "TORNEIO" if is_t else ("2 CONTRA 2" if bool(lobby.get("four", true)) else "1 CONTRA 1")
-	lobby_info.add_child(_pill("👥  LOBBY  •  %s  •  %s" % [gname, mesa], Color("5b2c83"), Color("c39bff")))
-	var r := str(lobby.get("rule", "classic"))
-	if gname == "SINUCA" and not is_t:
-		var rc := {"classic": Color("1f8f4e"), "bar": Color("b5651d"), "cantada": Color("2e6fd8")}
-		lobby_info.add_child(_pill("REGRA: %s" % {"classic": "CLÁSSICA", "bar": "DE BAR", "cantada": "CANTADA"}.get(r, "CLÁSSICA"), rc.get(r, Color("1f8f4e")), Color(1, 0.88, 0.35)))
+	var gname := "Truco" if str(lobby.get("game", "")) == "truco" else "Sinuca"
+	var mesa := "Torneio" if is_t else ("2x2" if bool(lobby.get("four", true)) else "1x1")
+	var parts: Array = ["SALA DE AMIGOS", gname, mesa]
+	if gname == "Sinuca" and not is_t:
+		parts.append({"classic": "Clássica", "bar": "De bar", "cantada": "Cantada"}.get(str(lobby.get("rule", "classic")), "Clássica"))
 	var stv := int(lobby.get("stake", 0))
-	lobby_info.add_child(_pill("APOSTA: %s" % ("SEM" if stv <= 0 else str(stv)), Color("6b5210"), Color("ffd34a")))
+	parts.append("sem aposta" if stv <= 0 else "aposta %d" % stv)
+	lobby_info.add_child(mk_lbl("  •  ".join(parts), 15, Color("c9b3ff"), 2))
 
 
 func _lobby_paint() -> void:
@@ -2119,9 +2130,8 @@ func _lobby_paint() -> void:
 	for d in [online_game_btns, team_btns, online_mode_btns]:
 		for b in d.values():
 			(b as Control).modulate = Color(1, 1, 1, 0.45) if lock else Color.WHITE
+	lobby_row.visible = in_lobby()
 	if not in_lobby():
-		var h := mk_lbl("Chame amigos para a sua mesa em  AMIGOS • LOBBY", 15, Color(1, 1, 1, 0.55), 2)
-		lobby_row.add_child(h)
 		return
 	var is_t: bool = bool(lobby.get("tour", false))
 	for o in lobby.members:
@@ -2213,13 +2223,13 @@ func online_wait(have: int, need: int, left_ms: int) -> void:
 # mesa com os lugares: mostra quem já entrou e quanto falta para a IA completar
 func _draw_seats() -> void:
 	var r := Rect2(Vector2.ZERO, radar.size)
-	var c := r.get_center() + Vector2(0, 4)
+	var c := r.get_center() + Vector2(0, -6)
 	var f: Font = ThemeDB.fallback_font
 	var busy: bool = _online_busy() or game.net.active
 	var four: bool = game.net_team
 	var truco: bool = game.net_game == "truco"
-	var tw := 300.0
-	var th := 150.0
+	var tw := 290.0
+	var th := 140.0
 	var tr := Rect2(c - Vector2(tw, th) / 2.0, Vector2(tw, th))
 	# luz de cima sobre a mesa
 	for k in 6:
@@ -2408,6 +2418,8 @@ func _online_mode(m: String) -> void:
 		game.net_team = false
 		_team_paint()
 	online_mode = m
+	if wifi_link != null:
+		wifi_link.text = "← Voltar para a internet" if m == "lan" else "Sem internet? Jogue no mesmo Wi-Fi  ›"
 	for k in online_mode_btns.keys():
 		var b: Button = online_mode_btns[k]
 		var col: Color = BLUE if k == m else GRAY
