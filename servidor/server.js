@@ -175,7 +175,7 @@ function ecoDay(eco) {
 // devoluções feitas à mão (quando um bug tirou moedas de alguém): código -> saldo mínimo, aplicado uma vez
 const ECO_GRANTS = {
   // dono do jogo: 21/11 devolução do bug das moedas (já aplicada); 28/11 presente de +200 mil
-  LP34RB: { id: "g20261128", add: 200000, msg: "Você ganhou +200.000 moedas!" },
+  LP34RB: { id: "g20261129", add: 100000, msg: "Você ganhou +100.000 moedas!" }, // 28/11 +200 mil (já aplicado); 29/11 +100 mil
 };
 function ecoGrant(code, eco) {
   const g = ECO_GRANTS[code];
