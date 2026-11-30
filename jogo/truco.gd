@@ -251,6 +251,7 @@ func play_card(seat: int, idx: int, hid: bool) -> void:
 	var h: Array = hands[seat]
 	if idx < 0 or idx >= h.size():
 		return
+	game.play("card", 0.8)
 	var c: Dictionary = h[idx]
 	h.remove_at(idx)
 	var really_hidden := hid and results.size() >= 1

@@ -3663,7 +3663,7 @@ func _pass_refresh() -> void:
 	for c in pass_row.get_children():
 		c.queue_free()
 	var lvl: int = game.player_level()
-	pass_head.text = "Seu nível: %d   •   %d/100 XP para o próximo" % [lvl, game.xp() % 100]
+	pass_head.text = "%s  •  termina em %d dias   •   Seu nível: %d   •   %d/100 XP" % [str(game.SEASON.name), game.season_days_left(), lvl, game.xp() % 100]
 	pass_bar.value = game.xp() % 100
 	var first := -1
 	for lv in range(2, game.PASS_MAX + 1):
@@ -3930,6 +3930,7 @@ func _month_buy(id: String, price: int) -> void:
 		return
 	game.save.coins -= price
 	game.eco(-price, 0, "compra")
+	game.play("cash", 0.8)
 	game.save.owned.append(id)
 	game.write_save()
 	refresh_top()
@@ -3944,6 +3945,10 @@ func _shop_nudge(dir: int) -> void:
 
 func _process(delta: float) -> void:
 	anim_t += delta
+	if cur == "over" and over_fx != null:
+		over_t += delta
+		over_fx.queue_redraw()
+		over_cards.queue_redraw()
 	# economia de bateria/calor: parado no lobby (sem tocar na tela) as animações rodam a 30 quadros;
 	# ao tocar, na partida, na loja etc. volta para 60
 	var want := 30 if (cur == "main" and not has_modal() and Time.get_ticks_msec() - _last_input_ms > 1500) else 0
@@ -4560,6 +4565,7 @@ func _buy_grana(id: String, gp: int, month: bool) -> void:
 		return
 	game.save.grana = int(game.save.grana) - gp
 	game.eco(0, -gp, "compra")
+	game.play("cash", 0.8)
 	game.save.owned.append(id)
 	game.write_save()
 	refresh_top()
@@ -4929,7 +4935,23 @@ func _modal_box(title: String) -> VBoxContainer:
 	vb.add_theme_constant_override("separation", 12)
 	p.add_child(margin(vb, 22))
 	vb.add_child(mk_lbl(title, 32, Color("8fd0ff"), 6))
+	_pop_in(p, dimr)
 	return vb
+
+
+# janela entrando: cresce um pouquinho com mola e o fundo escurece suave
+func _pop_in(p: Control, dimr: CanvasItem = null) -> void:
+	game.play("pop", 0.6)
+	p.modulate.a = 0.0
+	p.scale = Vector2(0.86, 0.86)
+	p.resized.connect(func(): p.pivot_offset = p.size / 2.0)
+	p.pivot_offset = p.size / 2.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(p, "modulate:a", 1.0, 0.16)
+	tw.tween_property(p, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if dimr != null:
+		dimr.modulate.a = 0.0
+		tw.tween_property(dimr, "modulate:a", 1.0, 0.2)
 
 
 func open_cloud() -> void:
@@ -5548,30 +5570,188 @@ func _to_menu() -> void:
 	game.go_menu()
 
 
+var over_fx: Control          # fundo animado (raios, brilho)
+var over_cards: Control       # você x adversário
+var over_coins: Label
+var over_xp: Control
+var over_lvl: Label
+var over_bet: Label
+var over_won := false
+var over_t := 0.0
+var over_xp_from := 0.0
+var over_xp_to := 0.0
+var over_xp_shown := 0.0
+var over_lvl_up := false
+var over_box: Control
+
+
 func _build_over() -> void:
-	var v := mk_screen("over", 16)
-	var p := panel(560, 490)
-	v.add_child(p)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	p.add_child(margin(vb, 28))
-	over_title = mk_lbl("VITÓRIA!", 64, Color("f4c542"), 12)
-	vb.add_child(over_title)
-	over_sub = mk_lbl("", 30, Color.WHITE, 5)
-	vb.add_child(over_sub)
-	over_reward = mk_lbl("", 32, Color("ffe066"), 6)
-	vb.add_child(over_reward)
-	var b1 := mk_btn("REVANCHE", 400, 74, GREEN, 30)
+	var v := mk_screen("over", 10)
+	over_fx = Control.new()
+	over_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	over_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	over_fx.draw.connect(_draw_over_fx)
+	v.get_parent().add_child(over_fx)
+	v.get_parent().move_child(over_fx, 0)
+	over_box = VBoxContainer.new()
+	(over_box as VBoxContainer).add_theme_constant_override("separation", 8)
+	(over_box as VBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(over_box)
+	over_title = mk_lbl("VITÓRIA!", 70, Color("f4c542"), 14)
+	over_title.resized.connect(func(): over_title.pivot_offset = over_title.size / 2.0)
+	over_box.add_child(over_title)
+	over_sub = mk_lbl("", 26, Color.WHITE, 5)
+	over_box.add_child(over_sub)
+	over_cards = Control.new()
+	over_cards.custom_minimum_size = Vector2(620, 150)
+	over_cards.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	over_cards.draw.connect(_draw_over_cards)
+	over_box.add_child(over_cards)
+	# recompensas
+	var rp := PanelContainer.new()
+	rp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rp.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.09, 0.92), 22, Color(1, 0.82, 0.3, 0.55), 2, 10))
+	over_box.add_child(rp)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 6)
+	rp.add_child(margin(rv, 14))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	rv.add_child(row)
+	var cic := Control.new()
+	cic.custom_minimum_size = Vector2(46, 46)
+	cic.draw.connect(func():
+		var bounce := 1.0 + 0.12 * maxf(0.0, sin(over_t * 14.0)) * clampf(1.6 - over_t, 0.0, 1.0)
+		cic.draw_circle(Vector2(23, 25), 21 * bounce, Color("b7791f"))
+		cic.draw_circle(Vector2(23, 23), 20 * bounce, Color("f4c542"))
+		cic.draw_circle(Vector2(23, 23), 14 * bounce, Color("ffd96a"))
+		cic.draw_string(ThemeDB.fallback_font, Vector2(0, 31), "$", HORIZONTAL_ALIGNMENT_CENTER, 46, 24, Color("8a5a10")))
+	row.add_child(cic)
+	over_coins = mk_lbl("+0", 44, Color("ffe066"), 8)
+	row.add_child(over_coins)
+	over_reward = mk_lbl("", 20, Color(1, 1, 1, 0.7), 3)
+	row.add_child(over_reward)
+	over_lvl = mk_lbl("", 18, Color("8fd0ff"), 3)
+	rv.add_child(over_lvl)
+	over_xp = Control.new()
+	over_xp.custom_minimum_size = Vector2(520, 24)
+	over_xp.draw.connect(func():
+		var w := over_xp.size.x
+		over_xp.draw_style_box(sbox(Color(0, 0, 0, 0.55), 12, Color(1, 1, 1, 0.15), 1), Rect2(0, 2, w, 20))
+		var fr := fposmod(over_xp_shown, 100.0) / 100.0
+		if over_xp_shown >= over_xp_to - 0.01 and int(over_xp_to) % 100 == 0 and over_xp_to > over_xp_from:
+			fr = 1.0
+		if fr > 0.01:
+			over_xp.draw_style_box(sbox(Color("3aa0ff"), 10), Rect2(2, 4, (w - 4) * fr, 16))
+			over_xp.draw_style_box(sbox(Color(1, 1, 1, 0.25), 8), Rect2(4, 5, (w - 8) * fr, 6))
+			var gx := 2.0 + (w - 4) * fr
+			over_xp.draw_circle(Vector2(gx, 12), 8, Color(0.6, 0.85, 1.0, 0.5 + 0.3 * sin(over_t * 8.0))))
+	rv.add_child(over_xp)
+	over_bet = mk_lbl("", 18, Color("ffd35a"), 3)
+	rv.add_child(over_bet)
+	var bh := HBoxContainer.new()
+	bh.alignment = BoxContainer.ALIGNMENT_CENTER
+	bh.add_theme_constant_override("separation", 14)
+	over_box.add_child(bh)
+	var b1 := mk_btn("REVANCHE", 300, 70, GREEN, 30)
 	over_rematch = b1
 	b1.pressed.connect(_rematch)
-	var b2 := mk_btn("MENU PRINCIPAL", 400, 74, GRAY, 28)
+	var b2 := mk_btn("MENU", 240, 70, GRAY, 28)
 	b2.pressed.connect(_to_menu)
-	vb.add_child(b1)
-	vb.add_child(b2)
-	var b3 := mk_btn("● SALVAR REPLAY (30s)", 400, 56, Color("b8323a"), 22)
+	bh.add_child(b1)
+	bh.add_child(b2)
+	var b3 := mk_btn("● SALVAR REPLAY (30s)", 300, 46, Color("8a2630"), 18)
+	b3.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b3.pressed.connect(func(): game.replay.save_clip())
-	vb.add_child(b3)
+	over_box.add_child(b3)
+
+
+func _draw_over_fx() -> void:
+	if cur != "over":
+		return
+	var sz := over_fx.size
+	var c := Vector2(sz.x / 2.0, 150)
+	if over_won:
+		# raios dourados girando atrás do título
+		for i in 14:
+			var a0 := over_t * 0.25 + float(i) * TAU / 14.0
+			var rr := sz.x * 0.75
+			over_fx.draw_colored_polygon(PackedVector2Array([c, c + Vector2.from_angle(a0) * rr, c + Vector2.from_angle(a0 + 0.12) * rr]), Color(1.0, 0.82, 0.3, 0.07))
+		for k in 5:
+			over_fx.draw_circle(c, 260.0 - k * 45.0, Color(1.0, 0.78, 0.25, 0.04))
+		# brilhos subindo
+		for i in 30:
+			var fi := float(i)
+			var life := fposmod(over_t * (0.12 + fposmod(fi * 0.37, 1.0) * 0.1) + fposmod(sin(fi * 12.9) * 437.5, 1.0), 1.0)
+			var x := fposmod(sin(fi * 78.2) * 4375.5, 1.0) * sz.x
+			var y := sz.y * (1.0 - life)
+			var a := sin(life * PI) * 0.8
+			over_fx.draw_circle(Vector2(x, y), 1.5 + fposmod(fi * 0.71, 1.0) * 2.5, Color(1.0, 0.9, 0.55, a))
+	else:
+		for k in 5:
+			over_fx.draw_circle(c, 240.0 - k * 42.0, Color(0.35, 0.5, 0.8, 0.035))
+
+
+func _draw_over_cards() -> void:
+	var f: Font = ThemeDB.fallback_font
+	var w := over_cards.size.x
+	var sides := _over_people()
+	for k in 2:
+		var cx := w * (0.22 if k == 0 else 0.78)
+		var person: Dictionary = sides[k]
+		var won: bool = person.won
+		var appear := clampf((over_t - 0.25 - k * 0.12) * 4.0, 0.0, 1.0)
+		if appear <= 0.0:
+			continue
+		var off := (1.0 - appear) * (-60.0 if k == 0 else 60.0)
+		var p := Vector2(cx + off, 62)
+		var col := Color("f4c542") if won else Color(0.6, 0.65, 0.75)
+		over_cards.draw_circle(p, 50, Color(col.r, col.g, col.b, 0.18 * appear))
+		AV.draw(over_cards, p, 38, str(person.av), str(person.frame), over_t)
+		if won:
+			# coroa do vencedor
+			var cp := p + Vector2(0, -56 + 3.0 * sin(over_t * 3.0))
+			over_cards.draw_colored_polygon(PackedVector2Array([cp + Vector2(-20, 10), cp + Vector2(-22, -8), cp + Vector2(-10, 2), cp + Vector2(0, -12), cp + Vector2(10, 2), cp + Vector2(22, -8), cp + Vector2(20, 10)]), Color("f4c542"))
+			over_cards.draw_rect(Rect2(cp + Vector2(-20, 8), Vector2(40, 6)), Color("d4a017"))
+			for gx in [-12.0, 0.0, 12.0]:
+				over_cards.draw_circle(cp + Vector2(gx, 4), 2.5, Color("ff4a6a"))
+		var nm := str(person.name).substr(0, 14)
+		over_cards.draw_string_outline(f, Vector2(p.x - 150, 128), nm, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, 5, Color(0, 0, 0, 0.6))
+		over_cards.draw_string(f, Vector2(p.x - 150, 128), nm, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, Color.WHITE if won else Color(1, 1, 1, 0.7))
+		over_cards.draw_string(f, Vector2(p.x - 150, 148), "VENCEU" if won else "", HORIZONTAL_ALIGNMENT_CENTER, 300, 14, Color("f4c542"))
+	var vs := clampf((over_t - 0.4) * 3.0, 0.0, 1.0)
+	if vs > 0.0:
+		over_cards.draw_string_outline(f, Vector2(w / 2.0 - 60, 76), "VS", HORIZONTAL_ALIGNMENT_CENTER, 120, int(40 * vs), 6, Color(0, 0, 0, 0.6))
+		over_cards.draw_string(f, Vector2(w / 2.0 - 60, 76), "VS", HORIZONTAL_ALIGNMENT_CENTER, 120, int(40 * vs), Color(1, 1, 1, 0.85))
+
+
+func _over_people() -> Array:
+	var me := {"name": "Você", "av": str(game.save.get("av", "b8")), "frame": str(game.save.get("frame", "simples")), "won": false}
+	var op := {"name": "Adversário", "av": "b1", "frame": "simples", "won": false}
+	var w: int = game.winner
+	if game.mode == game.Mode.AI:
+		me.won = w == 0
+		op.name = "IA GoScripts"
+		op.av = "b8"
+		op.won = not me.won
+	elif game.mode == game.Mode.ONLINE:
+		var ms: int = game.net_seat
+		me.won = w == ms % 2
+		op.won = not me.won
+		var os2: int = (ms + 1) % maxi(2, game.seat_names.size())
+		if game.net4:
+			op.name = "Dupla adversária"
+			me.name = "Sua dupla"
+		elif game.players.size() > 1:
+			op.name = str(game.players[1 - mini(ms, 1)])
+		var _u = os2
+	else:
+		me.name = str(game.players[0]) if game.players.size() > 0 else "Jogador 1"
+		op.name = str(game.players[1]) if game.players.size() > 1 else "Jogador 2"
+		me.won = w == 0
+		op.won = w == 1
+	return [me, op]
 
 
 func _rematch() -> void:
@@ -5597,29 +5777,81 @@ func rematch_req(nm: String) -> void:
 
 func show_over() -> void:
 	var w: int = game.winner
+	var won := true
 	if game.mode == game.Mode.AI:
-		over_title.text = "VITÓRIA!" if w == 0 else "DERROTA"
-		over_title.add_theme_color_override("font_color", Color("f4c542") if w == 0 else Color("e06666"))
-		over_sub.text = "Você venceu a IA GoScripts!" if w == 0 else "A IA GoScripts venceu desta vez."
-	elif game.mode == game.Mode.ONLINE:
-		# vencedor é o TIME (0 ou 1); no 2x2 os assentos 0 e 2 são um time, 1 e 3 o outro
-		var won: bool = w == game.net_seat % 2
+		won = w == 0
+		over_sub.text = "Você venceu a IA GoScripts!" if won else "A IA GoScripts venceu desta vez."
 		over_title.text = "VITÓRIA!" if won else "DERROTA"
-		over_title.add_theme_color_override("font_color", Color("f4c542") if won else Color("e06666"))
+	elif game.mode == game.Mode.ONLINE:
+		won = w == game.net_seat % 2
+		over_title.text = "VITÓRIA!" if won else "DERROTA"
 		if game.net4:
 			over_sub.text = "Sua dupla venceu a partida!" if won else "A dupla adversária venceu desta vez."
 		else:
 			over_sub.text = "Você venceu a partida online!" if won else "Seu adversário venceu desta vez."
 	else:
 		over_title.text = "FIM DE JOGO"
-		over_title.add_theme_color_override("font_color", Color("f4c542"))
 		over_sub.text = "%s venceu!" % game.players[w]
-	over_reward.text = game.reward_txt
+	over_won = won
+	over_title.add_theme_color_override("font_color", Color("f4c542") if won else Color("8fa6c8"))
+	# moedas ganhas (primeira linha do texto de prêmio) e aposta (linhas seguintes)
+	var lines: PackedStringArray = str(game.reward_txt).split("\n")
+	var coins := 0
+	var rx := RegEx.new()
+	rx.compile("([+-]?\\d+)")
+	if lines.size() > 0:
+		var m := rx.search(lines[0])
+		if m != null:
+			coins = int(m.get_string(1))
+	over_reward.text = "moedas"
+	over_bet.text = "\n".join(lines.slice(1)) if lines.size() > 1 else ""
+	over_bet.visible = over_bet.text != ""
+	var show_xp: bool = game.mode == game.Mode.AI or game.mode == game.Mode.ONLINE
+	over_xp.visible = show_xp
+	over_lvl.visible = show_xp
+	over_xp_from = float(game.xp_before)
+	over_xp_to = float(game.xp())
+	over_xp_shown = over_xp_from
+	over_lvl_up = game.player_level() > game.lvl_before
+	over_lvl.text = "NÍVEL %d   •   +%d XP" % [game.lvl_before, int(over_xp_to - over_xp_from)]
+	over_coins.text = "+0"
 	over_rematch.visible = game.mode != game.Mode.ONLINE or (not game.net4 and not in_lobby() and not game.tour_active())
 	over_rematch.disabled = false
 	over_rematch.text = "REVANCHE"
 	refresh_top()
 	show_screen("over")
+	over_t = 0.0
+	# título entra pulando
+	over_title.scale = Vector2(0.2, 0.2)
+	over_title.pivot_offset = over_title.size / 2.0
+	var tw := create_tween()
+	tw.tween_property(over_title, "scale", Vector2(1.12, 1.12), 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(over_title, "scale", Vector2.ONE, 0.14)
+	# moedas contando, depois a barra de XP enchendo
+	var tc := create_tween()
+	tc.tween_interval(0.6)
+	var last := [0]
+	tc.tween_method(func(v: float):
+		var n := int(round(v))
+		over_coins.text = ("+%d" % n) if n >= 0 else str(n)
+		if n != last[0] and n % maxi(1, int(abs(coins) / 8.0)) == 0:
+			game.play("coin", 0.45)
+		last[0] = n, 0.0, float(coins), clampf(absf(coins) / 60.0, 0.5, 1.1))
+	if show_xp:
+		tc.tween_method(func(v: float):
+			over_xp_shown = v
+			over_xp.queue_redraw(), over_xp_from, over_xp_to, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tc.tween_callback(func():
+			if over_lvl_up:
+				game.play("levelup", 0.9)
+				over_lvl.text = "SUBIU PARA O NÍVEL %d!" % game.player_level()
+				over_lvl.add_theme_color_override("font_color", Color("ffd35a"))
+				var tl := create_tween()
+				over_lvl.pivot_offset = over_lvl.size / 2.0
+				tl.tween_property(over_lvl, "scale", Vector2(1.25, 1.25), 0.15)
+				tl.tween_property(over_lvl, "scale", Vector2.ONE, 0.2)
+			else:
+				over_lvl.add_theme_color_override("font_color", Color("8fd0ff")))
 
 
 # ---------------------------------------------------------------- navegação
@@ -5632,12 +5864,17 @@ func show_screen(sname: String) -> void:
 		s.visible = k == real
 		if k == real:
 			s.modulate.a = 0.0
-			var tw := create_tween()
-			tw.tween_property(s, "modulate:a", 1.0, 0.18)
+			var tw := create_tween().set_parallel(true)
+			tw.tween_property(s, "modulate:a", 1.0, 0.22)
+			if sname != "" and sname != cur_prev:
+				s.position.y = 18.0
+				tw.tween_property(s, "position:y", 0.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var menus := ["main", "play", "online", "shop", "inv", "stats", "settings", "roleta", "passe", "truco", "amigos", "missoes"]
+	if sname != cur_prev and sname != "" and sname != "over" and cur_prev != "":
+		game.play("whoosh", 0.35)
 	topbar.visible = menus.has(sname)
 	dim.visible = sname != ""
-	dim.color = Color(0.01, 0.05, 0.04, 0.62 if menus.has(sname) else 0.5)
+	dim.color = Color(0.01, 0.05, 0.04, 0.62 if menus.has(sname) else (0.8 if sname == "over" else 0.5))
 	if top_center != null:
 		top_center.visible = false
 	if sname == "amigos":
@@ -7054,6 +7291,7 @@ func _event_buy(items: Array, price: int, grana: bool) -> void:
 		game.net.send_hello()
 	refresh_top()
 	game.check_achs()
+	game.play("cash", 0.8)
 	say("Itens de Natal comprados e já em uso!" if items.size() > 1 else "Comprado e já em uso!")
 	_event_refresh()
 	open_event()

@@ -312,6 +312,16 @@ var acc := 0.0
 var pool: Array = []
 var pool_i := 0
 var reward_txt := ""
+var xp_before := 0
+var lvl_before := 1
+# temporada do passe: a cada temporada o passe muda (itens novos)
+const SEASON := {"n": 1, "name": "TEMPORADA 1", "end": "2027-01-31"}
+
+
+func season_days_left() -> int:
+	var a := Time.get_unix_time_from_datetime_string(today_str() + "T00:00:00")
+	var b := Time.get_unix_time_from_datetime_string(str(SEASON.end) + "T23:59:59")
+	return maxi(0, int(ceil(float(b - a) / 86400.0)))
 var rot_count := 0
 
 var ui: CanvasLayer
@@ -1579,6 +1589,10 @@ func _make_sounds() -> void:
 		snd[k] = arr
 	snd["intro"] = load("res://sounds/intro.wav")
 	snd["win"] = _wav(660.0, 0.5, 0.6, 500.0, 0.0)
+	# sons de interface e de recompensa
+	for nm in ["coin", "cash", "lose", "whoosh", "pop", "levelup", "tick", "card", "gift"]:
+		snd[nm] = load("res://sounds/s_%s.wav" % nm)
+	snd["victory"] = load("res://sounds/s_win.wav")
 	for i in 10:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -1592,10 +1606,13 @@ func _make_sounds() -> void:
 	add_child(music_p)
 
 
+const UI_SOUNDS := ["click", "coin", "cash", "lose", "whoosh", "pop", "levelup", "tick", "card", "gift", "victory", "win"]
+
+
 func play(sname: String, vol: float = 1.0) -> void:
 	if bot or not save.sfx:
 		return
-	if st == St.MENU and sname != "click":
+	if st == St.MENU and not UI_SOUNDS.has(sname):
 		return
 	var p: AudioStreamPlayer = pool[pool_i]
 	pool_i = (pool_i + 1) % pool.size()
@@ -1981,7 +1998,7 @@ func timer_update() -> void:
 	var sec := int(ceil(turn_left))
 	if sec <= 5 and sec != tick_last and sec > 0:
 		tick_last = sec
-		play("click", 0.8)
+		play("tick", 0.9)
 		vibrate(10)
 	if turn_left <= 0.0:
 		if mode == Mode.ONLINE and not net.is_host:
@@ -2686,7 +2703,13 @@ func end_game(win_idx: int) -> void:
 	clear_match()
 	winner = win_idx
 	st = St.OVER
-	play("win")
+	xp_before = xp()
+	lvl_before = player_level()
+	var me_won0: bool = (win_idx == 0) if mode == Mode.AI else (win_idx == net_seat % 2)
+	if mode == Mode.AI or mode == Mode.ONLINE:
+		play("victory" if me_won0 else "lose")
+	else:
+		play("victory")
 	save.played += 1
 	if mode == Mode.AI:
 		if win_idx == 0:

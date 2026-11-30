@@ -515,6 +515,7 @@ func open_gift(gid: String) -> void:
 
 
 func _show_open(g: Dictionary, it: Dictionary, already: bool, val: int) -> void:
+	game.play("gift", 0.9)
 	var w := wrap_def(str(g.wrap))
 	var ov := Control.new()
 	ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
