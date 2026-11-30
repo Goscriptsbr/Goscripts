@@ -1479,7 +1479,7 @@ func _build_play() -> void:
 	brow.add_child(back)
 	var onl := icon_btn("JOGAR ONLINE  •  1x1 OU 2x2", "globe", Color("1f6fd0"), 440)
 	onl.custom_minimum_size = Vector2(440, 60)
-	onl.pressed.connect(open_online_pick)
+	onl.pressed.connect(open_online_pick.bind("sinuca"))
 	brow.add_child(onl)
 	_set_diff(diff_sel)
 
@@ -3364,7 +3364,7 @@ func _build_truco_menu() -> void:
 	tsh.add_child(bet_hint_tr)
 	var ob := icon_btn("JOGAR ONLINE  •  1x1 OU 2x2", "globe", Color("1f6fd0"), 560)
 	ob.custom_minimum_size = Vector2(560, 56)
-	ob.pressed.connect(open_online_pick)
+	ob.pressed.connect(open_online_pick.bind("truco"))
 	v.add_child(ob)
 	var rl := mk_lbl("Manilhas: a carta seguinte à vira  •  Zap > Copas > Espada > Ouros\nTRUCO 3 → SEIS → NOVE → DOZE  •  Jogo até 12 tentos  •  Mão de 11 e mão de ferro", 16, Color(1, 1, 1, 0.75), 3)
 	v.add_child(rl)
@@ -7407,61 +7407,79 @@ func rank_delta(d: int, up: bool) -> void:
 
 
 
-# escolha rápida do online: o jogo e o modo, já buscando no mundo; ou abre a sala com amigos
-func open_online_pick() -> void:
+# escolha rápida do online em 2 passos: primeiro o jogo (sinuca/truco), depois 1x1 ou 2x2 (já busca no mundo)
+func open_online_pick(g: String = "") -> void:
 	game.play("click", 0.6)
-	var vb := _modal_box("JOGAR ONLINE")
-	vb.add_child(mk_lbl("Escolha e já começamos a buscar jogadores no mundo todo", 17, Color(1, 1, 1, 0.75), 3))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
-	vb.add_child(grid)
-	for opt in [["sinuca", false, "SINUCA 1x1", "Você contra 1 jogador", Color("1e8a4c")], ["sinuca", true, "SINUCA 2x2", "Dupla contra dupla", Color("1e6a8a")], ["truco", false, "TRUCO 1x1", "Mano a mano", Color("a8202c")], ["truco", true, "TRUCO 2x2", "Dupla contra dupla", Color("8a3a14")]]:
+	var vb := _modal_box("JOGAR ONLINE" if g == "" else ("SINUCA ONLINE" if g == "sinuca" else "TRUCO ONLINE"))
+	vb.add_child(mk_lbl("Qual jogo?" if g == "" else "Como você quer jogar? Já começamos a buscar no mundo todo", 18, Color(1, 1, 1, 0.75), 3))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	vb.add_child(row)
+	var opts: Array = []
+	if g == "":
+		opts = [["sinuca", "SINUCA", "8 bolas", Color("1e8a4c"), "res://assets/hero_sinuca.png"], ["truco", "TRUCO", "paulista", Color("a8202c"), "res://assets/hero_truco.png"]]
+	else:
+		opts = [[false, "1 x 1", "Você contra 1 jogador", Color("1e6a8a"), ""], [true, "2 x 2", "Dupla contra dupla", Color("7a3aa8"), ""]]
+	for opt in opts:
 		var b := Button.new()
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
 		for st2 in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
-		b.custom_minimum_size = Vector2(300, 96)
-		var col: Color = opt[4]
-		var tt: String = opt[2]
-		var sub: String = opt[3]
-		var four: bool = opt[1]
-		var g: String = opt[0]
+		b.custom_minimum_size = Vector2(300, 200)
+		var col: Color = opt[3]
+		var tt: String = opt[1]
+		var sub: String = opt[2]
+		var tex: Texture2D = load(str(opt[4])) if str(opt[4]) != "" else null
+		var four: bool = opt[0] if opt[0] is bool else false
 		b.draw.connect(func():
 			var r := Rect2(Vector2.ZERO, b.size)
-			b.draw_style_box(sbox(col.darkened(0.35), 20, col.lightened(0.35), 3), r)
-			b.draw_style_box(sbox(Color(1, 1, 1, 0.08), 18), Rect2(4, 4, r.size.x - 8, r.size.y * 0.45))
+			b.draw_style_box(sbox(col.darkened(0.4), 22, col.lightened(0.35), 3), r)
+			if tex != null:
+				b.draw_texture_rect(tex, Rect2(6, 6, r.size.x - 12, r.size.y - 70), false, Color(1, 1, 1, 0.9))
+			else:
+				var n := 2 if four else 1
+				for side in 2:
+					for k in n:
+						var px := r.size.x / 2.0 + (-60.0 if side == 0 else 60.0) + (k - (n - 1) / 2.0) * 34.0
+						var pc := Vector2(px, 70)
+						var pcol := Color("6fb4ff") if side == 0 else Color("ff7a7a")
+						b.draw_circle(pc + Vector2(0, -16), 14, pcol)
+						b.draw_colored_polygon(_arcpoly(pc + Vector2(0, 26), 22), pcol)
+				var f0: Font = ThemeDB.fallback_font
+				b.draw_string(f0, Vector2(0, 84), "VS", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, Color("ffd35a"))
+			b.draw_style_box(sbox(Color(0, 0, 0, 0.55), 18), Rect2(6, r.size.y - 66, r.size.x - 12, 60))
 			var f: Font = ThemeDB.fallback_font
-			# bonequinhos (1 ou 2 de cada lado)
-			var n := 2 if four else 1
-			for side in 2:
-				for k in n:
-					var px := 34.0 + side * 34.0 + (k - (n - 1) / 2.0) * 14.0 if side == 0 else 34.0 + 38.0 + (k - (n - 1) / 2.0) * 14.0
-					var pc := Vector2(px, 48)
-					b.draw_circle(pc + Vector2(0, -10), 7, Color(1, 1, 1, 0.9))
-					b.draw_colored_polygon(_arcpoly(pc + Vector2(0, 12), 11), Color(1, 1, 1, 0.9))
-			b.draw_string(f, Vector2(100, 46), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
-			b.draw_string(f, Vector2(102, 72), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.75)))
-		b.pressed.connect(func():
-			close_modal()
-			game.net_game = g
-			game.net_team = four
-			online_from = "main"
-			show_screen("online")
-			_online_start())
-		grid.add_child(b)
+			b.draw_string(f, Vector2(0, r.size.y - 30), tt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 30, Color.WHITE)
+			b.draw_string(f, Vector2(0, r.size.y - 12), sub, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(1, 1, 1, 0.75)))
+		if g == "":
+			var gg: String = opt[0]
+			b.pressed.connect(func(): open_online_pick(gg))
+		else:
+			b.pressed.connect(func():
+				close_modal()
+				game.net_game = g
+				game.net_team = four
+				online_from = "main"
+				show_screen("online")
+				_online_start())
+		row.add_child(b)
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 14)
 	vb.add_child(hb)
-	var lb := mk_btn("CRIAR SALA COM AMIGOS", 330, 56, Color("16897f"), 21)
-	lb.pressed.connect(func():
-		close_modal()
-		online_from = "main"
-		show_screen("online"))
-	hb.add_child(lb)
-	var cb := mk_btn("FECHAR", 180, 56, GRAY, 21)
+	if g != "":
+		var bk := mk_btn("◀ VOLTAR", 170, 54, GRAY, 20)
+		bk.pressed.connect(func(): open_online_pick(""))
+		hb.add_child(bk)
+		var lb := mk_btn("CRIAR SALA COM AMIGOS", 320, 54, Color("16897f"), 20)
+		lb.pressed.connect(func():
+			close_modal()
+			game.net_game = g
+			online_from = "main"
+			show_screen("online"))
+		hb.add_child(lb)
+	var cb := mk_btn("FECHAR", 160, 54, GRAY, 20)
 	cb.pressed.connect(close_modal)
 	hb.add_child(cb)
