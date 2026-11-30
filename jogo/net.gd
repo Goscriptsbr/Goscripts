@@ -529,9 +529,7 @@ func send_coins() -> void:
 
 
 func send_score() -> void:
-	if server_ok:
-		var lg: Dictionary = game.league()
-		world_send({"t": "score", "wk": int(lg.week), "pts": int(lg.pts)})
+	pass  # o ranking da temporada é calculado no servidor
 
 
 func send_profile() -> void:
@@ -844,6 +842,10 @@ func _world_msg(m: Dictionary) -> void:
 		"rank":
 			if game.ui != null:
 				game.ui.rank_update(m)
+		"rk":
+			game.rk_update(m)
+		"season_prize":
+			game.season_prize(m)
 		"prof":
 			if game.ui != null:
 				game.ui.profile_remote(m)

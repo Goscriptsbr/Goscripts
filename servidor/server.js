@@ -18,7 +18,7 @@ function qkey(g, stake) { return stake ? g + "$" + stake : g; }
 function gameOf(k) { return String(k).split("$")[0]; }
 function stakeOfKey(k) { return Number(String(k).split("$")[1] || 0); }
 function poor(list, stake) { return stake ? list.find((o) => (o.coins || 0) < stake) : null; }
-const FILL_AFTER = 40000; // 2x2: depois de 40 s completa a mesa com a IA
+const FILL_AFTER = 60000; // 2x2: depois de 1 min completa a mesa com a IA (mesmo se só tiver 1 jogador)
 let nextRoom = 1;
 let nextParty = 1;
 // mensagens de amizade para quem está offline (em memória; os celulares também reenviam ao conectar)
@@ -271,6 +271,88 @@ function ecoMsg(c, m) {
 // conta para a outra aqui no servidor (com a senha do aparelho de cada um); os itens o servidor manda
 // cada celular tirar/colocar. Qualquer mudança na oferta desmarca o PRONTO dos dois.
 const trades = new Map(); // id -> trade
+// ------------------------------------------------------------ ranking da temporada (com MMR escondido)
+// Os pontos de ranking (PR) e o MMR ficam só aqui no servidor: o celular não consegue mudar.
+// Só partidas de "procurar adversários" (não lobby, não revanche, não torneio) valem.
+const SEASON = { n: 1, end: "2027-01-31" };
+const TIER_MIN = [0, 100, 250, 450, 700, 1000, 1400, 1900]; // bronze, prata, ouro, platina, diamante, mestre, grão-mestre, lenda
+function tierOf(pts) { let t = 0; TIER_MIN.forEach((m, i) => { if (pts >= m) t = i; }); return t; }
+function seasonNow() {
+  // depois do fim da temporada, a próxima começa sozinha
+  const d = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+  return d > SEASON.end ? SEASON.n + 1 : SEASON.n;
+}
+function rkOf(code) {
+  const e = players.get(code);
+  if (!e) return null;
+  const sn = seasonNow();
+  if (!e.rk) e.rk = { s: sn, pts: 0, games: 0, wins: 0, peak: 0, mmr: 1000 };
+  if (e.rk.s < sn) {
+    // temporada nova: guarda o prêmio pelo elo em que terminou e começa do zero (o MMR só aproxima de 1000)
+    if (e.rk.games > 0) e.rkPrize = { s: e.rk.s, tier: tierOf(e.rk.pts), pts: e.rk.pts };
+    e.rk = { s: sn, pts: 0, games: 0, wins: 0, peak: 0, mmr: Math.round(1000 + ((e.rk.mmr || 1000) - 1000) * 0.6) };
+    saveSoon();
+  }
+  return e.rk;
+}
+function rkMsg(code, extra) {
+  const r = rkOf(code);
+  if (!r) return null;
+  return Object.assign({ t: "rk", s: r.s, end: SEASON.end, pts: r.pts, games: r.games, wins: r.wins, peak: r.peak }, extra || {});
+}
+function rankedResult(room, winTeam) {
+  if (!room || !room.ranked || room.rankDone) return;
+  room.rankDone = true;
+  const teams = [[], []];
+  for (const x of room.members) if (x.code) teams[(x.peer - 1) % 2].push(x);
+  if (!teams[0].length || !teams[1].length) return; // contra IA sozinho não vale
+  const avg = (t) => t.reduce((a, x) => a + (rkOf(x.code) ? rkOf(x.code).mmr : 1000), 0) / t.length;
+  const m = [avg(teams[0]), avg(teams[1])];
+  for (let t = 0; t < 2; t++) {
+    const won = t === winTeam;
+    const E = 1 / (1 + Math.pow(10, (m[1 - t] - m[t]) / 400));
+    for (const x of teams[t]) {
+      const r = rkOf(x.code);
+      if (!r) continue;
+      const K = r.games < 10 ? 48 : 32;
+      r.mmr = Math.round(r.mmr + K * ((won ? 1 : 0) - E));
+      const d = won ? Math.round(18 + 12 * (1 - E)) : -Math.round(10 + 10 * E);
+      // proteção: quem acabou de subir de elo não cai na primeira derrota abaixo do piso do elo
+      const floor = TIER_MIN[tierOf(r.pts)];
+      const old = r.pts;
+      r.pts = Math.max(0, r.pts + d);
+      if (!won && r.pts < floor && r.pts > floor - 20 && r.lastUp) { r.pts = floor; r.lastUp = false; }
+      const before = r.peak;
+      r.peak = Math.max(r.peak, tierOf(r.pts));
+      if (r.peak > before) r.lastUp = true;
+      r.games += 1;
+      if (won) r.wins += 1;
+      const msg = rkMsg(x.code, { delta: r.pts - old, won, up: r.peak > before });
+      if (msg && clients.get(x.code) === x) sendJ(x, msg);
+    }
+  }
+  saveSoon();
+}
+// pareamento 1x1 por MMR: junta quem tem MMR parecido; quanto mais tempo esperando, mais aceita diferença
+function pairQueue(qk) {
+  const q = (queues[qk] || []).filter((o) => !o.room && clients.get(o.code) === o && !o.party);
+  if (q.length < 2) return false;
+  const now = Date.now();
+  let best = null;
+  for (let i = 0; i < q.length; i++) for (let j = i + 1; j < q.length; j++) {
+    const a = q[i], b = q[j];
+    const ma = rkOf(a.code) ? rkOf(a.code).mmr : 1000, mb = rkOf(b.code) ? rkOf(b.code).mmr : 1000;
+    const waited = Math.min(now - (a.qsince || now), now - (b.qsince || now)) / 1000;
+    const allow = 120 + waited * 30;
+    const diff = Math.abs(ma - mb);
+    if (diff <= allow && (!best || diff < best.diff)) best = { a, b, diff };
+  }
+  if (!best) return false;
+  queues[qk] = queues[qk].filter((o) => o !== best.a && o !== best.b);
+  matchN([best.a, best.b], gameOf(qk), stakeOfKey(qk));
+  return true;
+}
+
 let ITEM_VAL = {};
 try { ITEM_VAL = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "itens.json"), "utf8")); } catch (e) { console.log("itens.json:", e.message); }
 const TRADE_MIN = 0.25; // cada lado precisa receber pelo menos 25% do valor do que dá (item de 20k sai por no mínimo 5k)
@@ -806,6 +888,12 @@ function onMsg(c, op, payload) {
       remember(c);
       { const pl = players.get(code); if (pl) pl.blk = [...c.blocks].slice(0, 300); }
       sendJ(c, { t: "welcome", code, online: clients.size, app: appVersion() });
+      if (players.get(code)) {
+        const rm = rkMsg(code);
+        if (rm) sendJ(c, rm);
+        const pe = players.get(code);
+        if (pe.rkPrize) sendJ(c, Object.assign({ t: "season_prize" }, pe.rkPrize));
+      }
       const pi = pendingInv.get(code);
       if (pi) {
         pendingInv.delete(code);
@@ -953,7 +1041,7 @@ function onMsg(c, op, payload) {
       queues[qk].push(c);
       if (p) sendLobby(p);
       if (g.endsWith("4")) tryTable(qk, false);
-      else if (queues[qk].length >= 2) matchN(queues[qk].splice(0, 2), g, stake);
+      else pairQueue(qk);
       break;
     }
     case "unqueue": {
@@ -1044,10 +1132,12 @@ function onMsg(c, op, payload) {
       sendLobby(p, "Torneio criado! Chame de 3 a 8 amigos.");
       break;
     }
-    case "mresult": { // o anfitrião avisa quem ganhou (usado no torneio)
+    case "mresult": { // o anfitrião avisa quem ganhou (torneio e ranking da temporada)
       const r = c.room;
-      if (!r || !r.tour || c.peer !== 1 || r.tour.done) break;
+      if (!r || c.peer !== 1) break;
       const team = Number(m.team) === 1 ? 1 : 0;
+      if (!r.tour) { rankedResult(r, team); break; }
+      if (r.tour.done) break;
       const w = r.members.find((x) => (x.peer - 1) % 2 === team);
       tourResult(r, w ? w.code : null);
       break;
@@ -1060,7 +1150,12 @@ function onMsg(c, op, payload) {
       sendTour(T);
       break;
     }
-    case "score": { // liga semanal: o celular manda os pontos da semana
+    case "season_ack": { // o celular já entregou o prêmio da temporada
+      const e = players.get(c.code);
+      if (e && e.rkPrize && Number(m.s) === e.rkPrize.s) { delete e.rkPrize; saveSoon(); }
+      break;
+    }
+    case "score": { // (antigo: liga semanal) — agora o ranking é da temporada e é calculado aqui
       if (!c.code) break;
       const e = players.get(c.code) || { name: c.name, seen: Date.now() };
       e.wk = Number(m.wk) || 0;
@@ -1089,7 +1184,8 @@ function onMsg(c, op, payload) {
     case "rank": { // ranking da semana: top 50 + meus amigos + minha posição
       const wk = Number(m.wk) || 0;
       const all = [];
-      for (const [code, e] of players) if (e.wk === wk && e.pts > 0) all.push({ code, name: e.name, pts: e.pts, av: e.prof ? e.prof.av : "b8", fr: e.prof ? e.prof.fr : "" });
+      const sn = seasonNow();
+      for (const [code, e] of players) if (e.rk && e.rk.s === sn && e.rk.pts > 0) all.push({ code, name: e.name, pts: e.rk.pts, av: e.prof ? e.prof.av : "b8", fr: e.prof ? e.prof.fr : "" });
       all.sort((a, b) => b.pts - a.pts);
       const pos = all.findIndex((x) => x.code === c.code);
       const fr = new Set((m.codes || []).slice(0, 100).map((x) => String(x).toUpperCase()));
@@ -1371,6 +1467,9 @@ function matchSeats(seats, game, stake, ownerSeat, rule) {
   // o lobby continua existindo durante a partida: no fim todos voltam para ele
   for (const p of list) unqueue(p);
   const room = { id: nextRoom++, members: list.slice(), game, seats: game.endsWith("4") ? 4 : 2, stake, rule };
+  // vale para o ranking só partida achada na fila (lobby de amigos, revanche e torneio não valem)
+  const sameParty = list.length > 1 && list[0].party && list.every((p) => p.party === list[0].party);
+  room.ranked = !sameParty && ownerSeat == null && !list.some((p) => p.party && p.party.tour);
   // dono da mesa da partida (a mesa dele é a usada e ele quebra): no lobby vai revezando, senão sorteia
   const humans = [];
   seats.forEach((p, i) => { if (p) humans.push(i); });
@@ -1389,6 +1488,9 @@ function matchSeats(seats, game, stake, ownerSeat, rule) {
     sendJ(p, { t: "match", role: p.peer === 1 ? "host" : "guest", peer: p.peer, game, seats: room.seats, players, opp: { name: opp.name, code: opp.code }, stake, owner, rule });
   }
 }
+
+// a cada 2 s tenta parear de novo quem está esperando (a tolerância de MMR cresce com a espera)
+setInterval(() => { for (const qk of Object.keys(queues)) if (!gameOf(qk).endsWith("4")) { while (pairQueue(qk)) {} } }, 2000);
 
 // ------------------------------------------------------------ lobby (grupo de amigos)
 function unitSize(u) { return u.party ? u.party.members.length : 1; }
@@ -1458,7 +1560,7 @@ function candidate(g) {
     if (total + n > 4) continue;
     out.push(u);
     total += n;
-    if (start < 0 && total >= 2) start = u.qsince;
+    if (start < 0 && total >= 1) start = u.qsince;
     if (total === 4) break;
   }
   return { units: out, total, start };
@@ -1494,7 +1596,7 @@ function seatUnits(units) {
 function tryTable(g, timed) {
   queues[g] = (queues[g] || []).filter((o) => !o.room && clients.get(o.code) === o);
   const cand = candidate(g);
-  const ready = cand.total === 4 || (timed && cand.total >= 2 && Date.now() - cand.start >= FILL_AFTER);
+  const ready = cand.total === 4 || (timed && cand.total >= 1 && Date.now() - cand.start >= FILL_AFTER);
   if (ready) {
     queues[g] = queues[g].filter((u) => !cand.units.includes(u));
     matchSeats(seatUnits(cand.units), gameOf(g), stakeOfKey(g));
@@ -1612,7 +1714,7 @@ function sendWaiting(g) {
   const q = queues[g] || [];
   if (!q.length) return;
   const cand = candidate(g);
-  const left = cand.total >= 2 ? Math.max(0, FILL_AFTER - (Date.now() - cand.start)) : -1;
+  const left = cand.total >= 1 ? Math.max(0, FILL_AFTER - (Date.now() - cand.start)) : -1;
   for (const u of q) {
     const inC = cand.units.includes(u);
     for (const o of unitMembers(u)) sendJ(o, { t: "waiting", have: inC ? cand.total : unitSize(u), need: 4, left: inC ? left : -1 });

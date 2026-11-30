@@ -97,6 +97,9 @@ var invite_panel: PanelContainer
 var invite_box: VBoxContainer
 var search_btn: Button
 var over_rematch: Button
+var rk_cue: Control
+var solo_wait := 0.0
+var over_rank: Label
 var month_box: VBoxContainer
 var month_fx: Array = []
 var ev_box: VBoxContainer       # página do evento no painel da direita (alterna com o taco do mês)
@@ -889,6 +892,60 @@ func _build_main() -> void:
 	hr.offset_right += shift
 	hr.offset_top += 18
 	hr.offset_bottom += 18
+	# faixa grande do online: buscar jogadores no mundo (1x1/2x2) ou criar sala com amigos
+	var ob := Button.new()
+	ob.flat = true
+	ob.focus_mode = Control.FOCUS_NONE
+	for st2 in ["normal", "hover", "pressed", "focus"]:
+		ob.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
+	ob.custom_minimum_size = Vector2(666, 66)
+	s.add_child(ob)
+	ob.anchor_left = 0.5
+	ob.anchor_right = 0.5
+	ob.anchor_top = 0.5
+	ob.anchor_bottom = 0.5
+	ob.offset_left = -333 + shift
+	ob.offset_right = 333 + shift
+	ob.offset_top = 166
+	ob.offset_bottom = 232
+	ob.draw.connect(func():
+		var r := Rect2(Vector2.ZERO, ob.size)
+		var pr := 0.96 if ob.button_pressed else 1.0
+		var rr := r.grow(-r.size.x * (1.0 - pr) / 2.0)
+		var pul := 0.5 + 0.5 * sin(fx_t * 3.0)
+		var obg := sbox(Color(0.03, 0.1, 0.2, 0.92), 33, Color(0.3, 0.75, 1.0, 0.65 + 0.35 * pul), 3)
+		obg.shadow_color = Color(0.2, 0.6, 1.0, 0.35 + 0.2 * pul)
+		obg.shadow_size = 10
+		ob.draw_style_box(obg, rr)
+		ob.draw_style_box(sbox(Color(1, 1, 1, 0.06), 30), Rect2(rr.position + Vector2(4, 4), Vector2(rr.size.x - 8, rr.size.y * 0.45)))
+		# globo girando
+		var gc := rr.position + Vector2(40, rr.size.y / 2.0)
+		ob.draw_circle(gc, 23, Color("1f6fd0"))
+		ob.draw_circle(gc, 23, Color(0.5, 0.85, 1.0, 0.25))
+		ob.draw_arc(gc, 23, 0, TAU, 32, Color("bfe6ff"), 2.0)
+		ob.draw_line(gc - Vector2(23, 0), gc + Vector2(23, 0), Color("bfe6ff"), 1.5)
+		for k in 3:
+			var ph := fposmod(fx_t * 0.4 + k / 3.0, 1.0)
+			var wx := cos(ph * PI) * 23.0
+			ob.draw_arc(gc + Vector2(0, 0), 1.0, 0, 0.01, 2, Color.TRANSPARENT, 1.0)
+			var pts := PackedVector2Array()
+			for j in 13:
+				var a := -PI / 2.0 + PI * j / 12.0
+				pts.append(gc + Vector2(wx * cos(a) * 0.999, 23.0 * sin(a)))
+			ob.draw_polyline(pts, Color(0.75, 0.9, 1.0, 0.7), 1.3)
+		var f: Font = ThemeDB.fallback_font
+		ob.draw_string_outline(f, rr.position + Vector2(76, 32), "JOGAR ONLINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, 6, Color(0.02, 0.06, 0.14))
+		ob.draw_string(f, rr.position + Vector2(76, 32), "JOGAR ONLINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd35a"))
+		ob.draw_string(f, rr.position + Vector2(78, 54), "Buscar jogadores no mundo  •  1x1 ou 2x2  •  sala com amigos", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.92, 1.0, 0.85))
+		# seta
+		var ax := rr.end.x - 40
+		var ay := rr.position.y + rr.size.y / 2.0
+		ob.draw_circle(Vector2(ax, ay), 20, Color("3ddc84"))
+		ob.draw_colored_polygon(PackedVector2Array([Vector2(ax - 6, ay - 10), Vector2(ax + 10, ay), Vector2(ax - 6, ay + 10)]), Color.WHITE))
+	ob.button_down.connect(ob.queue_redraw)
+	ob.button_up.connect(ob.queue_redraw)
+	ob.pressed.connect(open_online_pick)
+	hero_nodes.append(ob)
 	# trilho da esquerda: roleta, passe, amigos
 	var rail := VBoxContainer.new()
 	rail.add_theme_constant_override("separation", 14)
@@ -1420,12 +1477,9 @@ func _build_play() -> void:
 	var back := mk_btn("◀  VOLTAR", 200, 60, GRAY, 24)
 	back.pressed.connect(show_screen.bind("main"))
 	brow.add_child(back)
-	var onl := icon_btn("JOGAR ONLINE  •  1x1 OU 2x2", "globe", BLUE, 440)
+	var onl := icon_btn("JOGAR ONLINE  •  1x1 OU 2x2", "globe", Color("1f6fd0"), 440)
 	onl.custom_minimum_size = Vector2(440, 60)
-	onl.pressed.connect(func():
-		game.net_game = "sinuca"
-		online_from = "play"
-		show_screen("online"))
+	onl.pressed.connect(open_online_pick)
 	brow.add_child(onl)
 	_set_diff(diff_sel)
 
@@ -2295,7 +2349,7 @@ func _draw_seats() -> void:
 	if four and busy and wait_left >= 0.0:
 		var s := int(ceil(wait_left))
 		radar.draw_circle(c, 42, Color(0, 0, 0, 0.6))
-		radar.draw_arc(c, 42, -PI / 2.0, -PI / 2.0 + TAU * clampf(wait_left / 40.0, 0.0, 1.0), 40, Color("f4c542"), 5.0)
+		radar.draw_arc(c, 42, -PI / 2.0, -PI / 2.0 + TAU * clampf(wait_left / 60.0, 0.0, 1.0), 40, Color("f4c542"), 5.0)
 		radar.draw_string(f, c + Vector2(-40, 12), str(s), HORIZONTAL_ALIGNMENT_CENTER, 80, 34, Color.WHITE)
 		radar.draw_string_outline(f, c + Vector2(-100, 64), "IA ENTRA EM %ds" % s, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, 4, Color(0, 0, 0, 0.7))
 		radar.draw_string(f, c + Vector2(-100, 64), "IA ENTRA EM %ds" % s, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, Color("ffe066"))
@@ -3308,11 +3362,9 @@ func _build_truco_menu() -> void:
 	bet_hint_tr = mk_lbl("", 15, Color("ffe066"), 2)
 	bet_hint_tr.custom_minimum_size = Vector2(250, 0)
 	tsh.add_child(bet_hint_tr)
-	var ob := mk_btn("JOGAR ONLINE  •  1x1 OU 2x2", 560, 56, BLUE, 22)
-	ob.pressed.connect(func():
-		game.net_game = "truco"
-		online_from = "truco"
-		show_screen("online"))
+	var ob := icon_btn("JOGAR ONLINE  •  1x1 OU 2x2", "globe", Color("1f6fd0"), 560)
+	ob.custom_minimum_size = Vector2(560, 56)
+	ob.pressed.connect(open_online_pick)
 	v.add_child(ob)
 	var rl := mk_lbl("Manilhas: a carta seguinte à vira  •  Zap > Copas > Espada > Ouros\nTRUCO 3 → SEIS → NOVE → DOZE  •  Jogo até 12 tentos  •  Mão de 11 e mão de ferro", 16, Color(1, 1, 1, 0.75), 3)
 	v.add_child(rl)
@@ -3945,6 +3997,25 @@ func _shop_nudge(dir: int) -> void:
 
 func _process(delta: float) -> void:
 	anim_t += delta
+	# 1x1 sem ninguém em 1 minuto: começa contra a IA (não vale ranking)
+	if cur == "online" and not game.net_team and not in_lobby() and _online_busy() and game.net.queued:
+		var sw0 := int(solo_wait)
+		solo_wait += delta
+		if int(solo_wait) != sw0:
+			online_status("Procurando adversário... %ds (com 60s sem ninguém, você joga contra a IA)" % int(solo_wait))
+		if solo_wait > 60.0:
+			solo_wait = 0.0
+			game.net.stop_search()
+			game.net.world_cancel()
+			game.net.close()
+			say("Ninguém online agora — jogando contra a IA! (não vale ranking)")
+			if game.net_game == "truco":
+				open_truco(2)
+			else:
+				show_screen("")
+				game.start_game(game.Mode.AI, game.diff)
+	else:
+		solo_wait = 0.0
 	if cur == "over" and over_fx != null:
 		over_t += delta
 		over_fx.queue_redraw()
@@ -4250,8 +4321,8 @@ func _shop_refresh() -> void:
 		var src2: Array = game.CUES if shop_tab == "cue" else srcmap.get(shop_tab, game.FELTS)
 		for it in src2:
 			# a loja mostra tudo (o que você já tem fica com "JÁ É SEU", mas dá para dar de presente)
-			if it.has("event"):
-				continue  # itens de evento ficam só no painel do evento (tempo limitado)
+			if it.has("event") or it.has("season"):
+				continue  # itens de evento ficam só no painel do evento; tacos de temporada só pelo ranking
 			if it.id != "dk_classico" and it.id != "wf_confete" and it.id != "rb_padrao" and (not owned_l.has(it.id) or (game.gift != null and game.gift.can_gift(it))):
 				items.append(it)
 	if items.is_empty():
@@ -5650,6 +5721,9 @@ func _build_over() -> void:
 	rv.add_child(over_xp)
 	over_bet = mk_lbl("", 18, Color("ffd35a"), 3)
 	rv.add_child(over_bet)
+	over_rank = mk_lbl("", 20, Color("8dffb0"), 4)
+	over_rank.visible = false
+	rv.add_child(over_rank)
 	var bh := HBoxContainer.new()
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	bh.add_theme_constant_override("separation", 14)
@@ -5815,6 +5889,7 @@ func show_over() -> void:
 	over_lvl_up = game.player_level() > game.lvl_before
 	over_lvl.text = "NÍVEL %d   •   +%d XP" % [game.lvl_before, int(over_xp_to - over_xp_from)]
 	over_coins.text = "+0"
+	over_rank.visible = false
 	over_rematch.visible = game.mode != game.Mode.ONLINE or (not game.net4 and not in_lobby() and not game.tour_active())
 	over_rematch.disabled = false
 	over_rematch.text = "REVANCHE"
@@ -6186,7 +6261,7 @@ func _perfil_main() -> void:
 		cv.draw_string(f, Vector2(0, 284), "Nível %d   •   código %s" % [int(d.lvl), game.my_code()], HORIZONTAL_ALIGNMENT_CENTER, 400, 17, Color(1, 1, 1, 0.65))
 		var dv := int(d.div)
 		_div_badge(cv, Vector2(110, 360), 42, dv)
-		cv.draw_string(f, Vector2(165, 350), "LIGA DA SEMANA", HORIZONTAL_ALIGNMENT_LEFT, 230, 15, Color(1, 1, 1, 0.6))
+		cv.draw_string(f, Vector2(165, 350), "RANKING DA TEMPORADA", HORIZONTAL_ALIGNMENT_LEFT, 230, 15, Color(1, 1, 1, 0.6))
 		cv.draw_string(f, Vector2(165, 378), str(game.DIVS[dv].name), HORIZONTAL_ALIGNMENT_LEFT, 230, 26, game.DIVS[dv].col)
 		cv.draw_string(f, Vector2(165, 404), "%d pontos" % int(lg.pts), HORIZONTAL_ALIGNMENT_LEFT, 230, 18, Color.WHITE))
 	var tick := create_tween().set_loops()
@@ -6540,6 +6615,12 @@ func _build_ranking() -> void:
 	rk_head.custom_minimum_size = Vector2(380, 500)
 	lp.add_child(rk_head)
 	rk_head.draw.connect(_rank_head_draw)
+	rk_cue = Control.new()
+	rk_cue.position = Vector2(30, 344)
+	rk_cue.size = Vector2(320, 86)
+	rk_cue.clip_contents = true
+	rk_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rk_head.add_child(rk_cue)
 	var rp := PanelContainer.new()
 	rp.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.9), 26, Color("5aa9ff"), 3, 12))
 	row.add_child(rp)
@@ -6578,34 +6659,46 @@ func _rank_head_draw() -> void:
 	var lg: Dictionary = game.league()
 	var pts := int(lg.pts)
 	var dv: int = game.div_of(pts)
-	c.draw_string(f, Vector2(0, 40), "LIGA DA SEMANA", HORIZONTAL_ALIGNMENT_CENTER, 380, 30, Color("f4c542"))
-	c.draw_string(f, Vector2(0, 66), "termina em " + game.week_left_txt(), HORIZONTAL_ALIGNMENT_CENTER, 380, 16, Color(1, 1, 1, 0.6))
-	_div_badge(c, Vector2(190, 140), 56, dv)
-	c.draw_string(f, Vector2(0, 236), str(game.DIVS[dv].name), HORIZONTAL_ALIGNMENT_CENTER, 380, 32, game.DIVS[dv].col)
-	c.draw_string(f, Vector2(0, 268), "%d pontos" % pts, HORIZONTAL_ALIGNMENT_CENTER, 380, 22, Color.WHITE)
+	c.draw_string(f, Vector2(0, 36), "RANKING • %s" % str(game.SEASON.name), HORIZONTAL_ALIGNMENT_CENTER, 380, 24, Color("f4c542"))
+	c.draw_string(f, Vector2(0, 60), "termina em %d dias" % game.season_days_left(), HORIZONTAL_ALIGNMENT_CENTER, 380, 15, Color(1, 1, 1, 0.6))
+	var col: Color = game.DIVS[dv].col
+	for k in 4:
+		c.draw_circle(Vector2(190, 122), 74.0 - k * 10.0, Color(col.r, col.g, col.b, 0.05))
+	_div_badge(c, Vector2(190, 122), 52, dv)
+	c.draw_string(f, Vector2(0, 210), str(game.DIVS[dv].name), HORIZONTAL_ALIGNMENT_CENTER, 380, 30, col)
+	c.draw_string(f, Vector2(0, 238), "%d pontos  •  %d partidas" % [pts, int(lg.games)], HORIZONTAL_ALIGNMENT_CENTER, 380, 18, Color.WHITE)
 	var me := int(rk_data.get("me", 0))
-	c.draw_string(f, Vector2(0, 296), ("%dº lugar de %d" % [me, int(rk_data.get("total", 0))]) if me > 0 else "Jogue online para entrar no ranking", HORIZONTAL_ALIGNMENT_CENTER, 380, 17, Color(1, 1, 1, 0.75))
-	if dv < 4:
+	c.draw_string(f, Vector2(0, 262), ("%dº lugar de %d" % [me, int(rk_data.get("total", 0))]) if me > 0 else "Jogue online (Procurar adversários) para subir", HORIZONTAL_ALIGNMENT_CENTER, 380, 15, Color(1, 1, 1, 0.75))
+	if dv < game.DIVS.size() - 1:
 		var nx: int = int(game.DIVS[dv + 1].min)
 		var lo: int = int(game.DIVS[dv].min)
 		var fr := clampf(float(pts - lo) / float(nx - lo), 0.0, 1.0)
-		c.draw_style_box(sbox(Color(0, 0, 0, 0.5), 7), Rect2(40, 312, 300, 14))
-		c.draw_style_box(sbox(game.DIVS[dv + 1].col, 7), Rect2(40, 312, maxf(14.0, 300.0 * fr), 14))
-		c.draw_string(f, Vector2(0, 346), "faltam %d para %s" % [nx - pts, game.DIVS[dv + 1].name], HORIZONTAL_ALIGNMENT_CENTER, 380, 15, Color(1, 1, 1, 0.65))
-	c.draw_string(f, Vector2(0, 384), "Vitória online: +20 (+1 a cada 50 apostadas)", HORIZONTAL_ALIGNMENT_CENTER, 380, 14, Color(1, 1, 1, 0.6))
-	c.draw_string(f, Vector2(0, 404), "Derrota online: -8", HORIZONTAL_ALIGNMENT_CENTER, 380, 14, Color(1, 1, 1, 0.6))
-	c.draw_string(f, Vector2(0, 436), "PRÊMIO NO FIM DA SEMANA", HORIZONTAL_ALIGNMENT_CENTER, 380, 15, Color("f4c542"))
-	var x0 := 14.0
+		c.draw_style_box(sbox(Color(0, 0, 0, 0.5), 7), Rect2(40, 274, 300, 14))
+		c.draw_style_box(sbox(game.DIVS[dv + 1].col, 7), Rect2(40, 274, maxf(14.0, 300.0 * fr), 14))
+		c.draw_string(f, Vector2(0, 306), "faltam %d para %s" % [nx - pts, game.DIVS[dv + 1].name], HORIZONTAL_ALIGNMENT_CENTER, 380, 14, Color(1, 1, 1, 0.65))
+	# prêmio do elo atual (taco da temporada) — aparece na prévia ao lado
+	c.draw_string(f, Vector2(0, 334), "SE A TEMPORADA ACABASSE AGORA:", HORIZONTAL_ALIGNMENT_CENTER, 380, 13, Color("f4c542"))
+	var lst: Array = game.SEASON_PRIZE.get(int(game.SEASON.n), [])
+	var nm := str(game.item_def(str(lst[dv])).get("name", "")) if dv < lst.size() else ""
+	c.draw_string(f, Vector2(0, 446), "Taco %s  +  %d moedas" % [nm, int(game.DIVS[dv].prize)], HORIZONTAL_ALIGNMENT_CENTER, 380, 15, Color.WHITE)
+	# os 8 elos em duas linhas
 	for i in game.DIVS.size():
 		var dd: Dictionary = game.DIVS[i]
-		var cx: float = x0 + i * 71.0 + 35.0
-		c.draw_string(f, Vector2(cx - 36, 462), str(dd.name).left(4), HORIZONTAL_ALIGNMENT_CENTER, 72, 13, dd.col)
-		c.draw_string(f, Vector2(cx - 36, 484), str(dd.prize), HORIZONTAL_ALIGNMENT_CENTER, 72, 17, Color.WHITE if i == dv else Color(1, 1, 1, 0.6))
+		var cx: float = 47.5 + (i % 4) * 95.0
+		var cy: float = 470.0 + (i / 4) * 20.0
+		var nm2: String = str(dd.name).replace("GRÃO-MESTRE", "GRÃO-M.")
+		c.draw_string(f, Vector2(cx - 47, cy), nm2, HORIZONTAL_ALIGNMENT_CENTER, 95, 12, dd.col if i == dv else Color(dd.col.r, dd.col.g, dd.col.b, 0.55))
 
 
 func _ranking_refresh() -> void:
 	page_scroll = screens["ranking"].find_child("RkScroll", true, false)
 	rk_head.queue_redraw()
+	for ch in rk_cue.get_children():
+		ch.queue_free()
+	var lst: Array = game.SEASON_PRIZE.get(int(game.SEASON.n), [])
+	var dv: int = game.div_of(int(game.league().pts))
+	if dv < lst.size():
+		_cue_preview(rk_cue, game.item_def(str(lst[dv])), Vector2(20, 60), 280.0, -10.0, 22.0, 0.9, fx_nodes)
 	if not game.net.server_ok:
 		game.net.connect_server()
 		rk_data = {}
@@ -7295,3 +7388,80 @@ func _event_buy(items: Array, price: int, grana: bool) -> void:
 	say("Itens de Natal comprados e já em uso!" if items.size() > 1 else "Comprado e já em uso!")
 	_event_refresh()
 	open_event()
+
+
+
+# o servidor mandou quantos pontos de ranking a partida deu
+func rank_delta(d: int, up: bool) -> void:
+	var lg: Dictionary = game.league()
+	var dv: int = game.div_of(int(lg.pts))
+	var txt := "%s%d pontos de ranking  •  %s (%d)" % ["+" if d >= 0 else "", d, str(game.DIVS[dv].name), int(lg.pts)]
+	if over_rank != null:
+		over_rank.text = ("⬆ SUBIU PARA %s!  " % str(game.DIVS[dv].name) if up else "") + txt
+		over_rank.add_theme_color_override("font_color", Color("8dffb0") if d >= 0 else Color("ff8a8a"))
+		over_rank.visible = true
+		if up:
+			game.play("levelup", 0.9)
+	if cur != "over":
+		say(txt)
+
+
+
+# escolha rápida do online: o jogo e o modo, já buscando no mundo; ou abre a sala com amigos
+func open_online_pick() -> void:
+	game.play("click", 0.6)
+	var vb := _modal_box("JOGAR ONLINE")
+	vb.add_child(mk_lbl("Escolha e já começamos a buscar jogadores no mundo todo", 17, Color(1, 1, 1, 0.75), 3))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	vb.add_child(grid)
+	for opt in [["sinuca", false, "SINUCA 1x1", "Você contra 1 jogador", Color("1e8a4c")], ["sinuca", true, "SINUCA 2x2", "Dupla contra dupla", Color("1e6a8a")], ["truco", false, "TRUCO 1x1", "Mano a mano", Color("a8202c")], ["truco", true, "TRUCO 2x2", "Dupla contra dupla", Color("8a3a14")]]:
+		var b := Button.new()
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		for st2 in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
+		b.custom_minimum_size = Vector2(300, 96)
+		var col: Color = opt[4]
+		var tt: String = opt[2]
+		var sub: String = opt[3]
+		var four: bool = opt[1]
+		var g: String = opt[0]
+		b.draw.connect(func():
+			var r := Rect2(Vector2.ZERO, b.size)
+			b.draw_style_box(sbox(col.darkened(0.35), 20, col.lightened(0.35), 3), r)
+			b.draw_style_box(sbox(Color(1, 1, 1, 0.08), 18), Rect2(4, 4, r.size.x - 8, r.size.y * 0.45))
+			var f: Font = ThemeDB.fallback_font
+			# bonequinhos (1 ou 2 de cada lado)
+			var n := 2 if four else 1
+			for side in 2:
+				for k in n:
+					var px := 34.0 + side * 34.0 + (k - (n - 1) / 2.0) * 14.0 if side == 0 else 34.0 + 38.0 + (k - (n - 1) / 2.0) * 14.0
+					var pc := Vector2(px, 48)
+					b.draw_circle(pc + Vector2(0, -10), 7, Color(1, 1, 1, 0.9))
+					b.draw_colored_polygon(_arcpoly(pc + Vector2(0, 12), 11), Color(1, 1, 1, 0.9))
+			b.draw_string(f, Vector2(100, 46), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
+			b.draw_string(f, Vector2(102, 72), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.75)))
+		b.pressed.connect(func():
+			close_modal()
+			game.net_game = g
+			game.net_team = four
+			online_from = "main"
+			show_screen("online")
+			_online_start())
+		grid.add_child(b)
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 14)
+	vb.add_child(hb)
+	var lb := mk_btn("CRIAR SALA COM AMIGOS", 330, 56, Color("16897f"), 21)
+	lb.pressed.connect(func():
+		close_modal()
+		online_from = "main"
+		show_screen("online"))
+	hb.add_child(lb)
+	var cb := mk_btn("FECHAR", 180, 56, GRAY, 21)
+	cb.pressed.connect(close_modal)
+	hb.add_child(cb)

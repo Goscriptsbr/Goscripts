@@ -106,7 +106,7 @@ static func spawn(ps: Array, vs: Vector2, k: String, delta: float, r: RandomNumb
 				ps.append({"p": Vector2(r.randf() * vs.x, -10), "v": Vector2(r.randf_range(-20, 20), r.randf_range(50, 120)), "c": Color.WHITE, "s": r.randf_range(1.5, 4.0) * (vs.x / 1280.0) + 0.8, "a": r.randf() * TAU, "w": 0.0, "life": 9.0, "snow": true})
 			for i in int(ceil(delta * 1.4)):
 				var sz := r.randf_range(14, 24) * (vs.x / 1280.0) + 4.0
-				ps.append({"p": Vector2(r.randf_range(0.05, 0.95) * vs.x, -30), "v": Vector2(r.randf_range(-60, 60), r.randf_range(0, 60)), "c": [Color("e8343c"), Color("2fae5a"), Color("3bb0ff"), Color("ffd34a"), Color("b04aff")][r.randi() % 5], "s": sz, "a": r.randf_range(-0.4, 0.4), "w": r.randf_range(-2, 2), "life": 5.0, "g": 700.0, "floor": vs.y - sz, "gift": true})
+				ps.append({"p": Vector2(r.randf_range(0.05, 0.95) * vs.x, -30), "v": Vector2(r.randf_range(-60, 60), r.randf_range(0, 60)), "c": [Color("e8343c"), Color("2fae5a"), Color("3bb0ff"), Color("ffd34a"), Color("b04aff")][r.randi() % 5], "s": sz, "a": r.randf_range(-0.4, 0.4), "w": r.randf_range(-2, 2), "life": 3.2, "g": 700.0, "floor": vs.y - sz, "gift": true})
 		"dragao":
 			for i in int(ceil(delta * 30.0)):
 				var hp := dragon_pos(t_global, vs, 0.0)

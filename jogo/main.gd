@@ -144,6 +144,14 @@ const CUES := [
 	{"id": "imperador", "name": "Imperador", "price": 0, "pass": 100, "theme": 10, "glow": Color("ffc93c"), "shaft": Color("fbf3dc"), "butt": Color("2a0a3a"), "butt2": Color("e3b341"), "accent": Color("fff2a6"), "ring": Color("ffd34a"), "wrap": Color("140620"), "pat": 5, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 5, "fx": "crown", "rare": "MÍTICO"},
 	{"id": "safira", "name": "Safira", "price": 0, "pass": 25, "shaft": Color("eef2fa"), "butt": Color("0b2a6e"), "butt2": Color("3d7bff"), "accent": Color("ffffff"), "ring": Color("c8d6ff"), "wrap": Color("061433"), "pat": 2, "aim": 3, "pow": 3, "prec": 4, "spin": 3, "fx": "ice"},
 	{"id": "fenix", "name": "Fênix", "price": 0, "pass": 55, "shaft": Color("f6e7c8"), "butt": Color("5a0a00"), "butt2": Color("ff7a1a"), "accent": Color("ffe08a"), "ring": Color("ffb347"), "wrap": Color("1c0602"), "pat": 2, "shine": 1, "aim": 4, "pow": 5, "prec": 4, "spin": 4, "fx": "dragon", "rare": "ÉPICO"},
+	{"id": "t1_bronze", "name": "T1 Bronze", "price": 0, "season": 1, "tier": 0, "shaft": Color("f0e2c8"), "butt": Color("4a2a12"), "butt2": Color("c27c3a"), "accent": Color("ffd9a0"), "ring": Color("c27c3a"), "wrap": Color("1e1208"), "pat": 11, "shine": 1, "aim": 3, "pow": 3, "prec": 3, "spin": 3, "rare": "TEMPORADA"},
+	{"id": "t1_prata", "name": "T1 Prata", "price": 0, "season": 1, "tier": 1, "shaft": Color("f4f6f8"), "butt": Color("dfe5ec"), "butt2": Color("6c7682"), "accent": Color("ffffff"), "ring": Color("c9d3dd"), "wrap": Color("15181c"), "pat": 9, "shine": 1, "aim": 3.5, "pow": 3.5, "prec": 3.5, "spin": 3.5, "rare": "TEMPORADA"},
+	{"id": "t1_ouro", "name": "T1 Ouro", "price": 0, "season": 1, "tier": 2, "shaft": Color("fff4d8"), "butt": Color("6a4a08"), "butt2": Color("ffd34a"), "accent": Color("fff2b0"), "ring": Color("ffd34a"), "wrap": Color("1e1404"), "pat": 6, "shine": 1, "aim": 4, "pow": 4, "prec": 4, "spin": 4, "fx": "arc", "rare": "TEMPORADA"},
+	{"id": "t1_platina", "name": "T1 Platina", "price": 0, "season": 1, "tier": 3, "shaft": Color("effffb"), "butt": Color("0a3a36"), "butt2": Color("3fe0c5"), "accent": Color("ffffff"), "ring": Color("9ff5e6"), "wrap": Color("041614"), "pat": 2, "shine": 1, "aim": 4.5, "pow": 4.5, "prec": 4.5, "spin": 4.5, "fx": "arc", "rare": "TEMPORADA"},
+	{"id": "t1_diamante", "name": "T1 Diamante", "price": 0, "season": 1, "tier": 4, "shaft": Color("f2f8ff"), "butt": Color("0c2a5a"), "butt2": Color("6fb8ff"), "accent": Color("ffffff"), "ring": Color("cfe6ff"), "wrap": Color("040c1c"), "pat": 6, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 5, "fx": "ice", "rare": "TEMPORADA"},
+	{"id": "t1_mestre", "name": "T1 Mestre", "price": 0, "season": 1, "tier": 5, "shaft": Color("f8f0ff"), "butt": Color("2a0a4a"), "butt2": Color("c46aff"), "accent": Color("ffd9ff"), "ring": Color("e0b0ff"), "wrap": Color("0e0418"), "pat": 8, "shine": 1, "aim": 5.5, "pow": 5.5, "prec": 5.5, "spin": 5.5, "fx": "galaxy", "rare": "TEMPORADA"},
+	{"id": "t1_grao", "name": "T1 Grão-Mestre", "price": 0, "season": 1, "tier": 6, "shaft": Color("fff0f0"), "butt": Color("3a0408"), "butt2": Color("ff4a5a"), "accent": Color("ffd34a"), "ring": Color("ffb0b0"), "wrap": Color("140204"), "pat": 7, "shine": 1, "aim": 6, "pow": 6, "prec": 6, "spin": 6, "fx": "dragon", "rare": "TEMPORADA"},
+	{"id": "t1_lenda", "name": "T1 Lenda", "price": 0, "season": 1, "tier": 7, "shaft": Color("fffbe8"), "butt": Color("1a1206"), "butt2": Color("ffcf3a"), "accent": Color("ffffff"), "ring": Color("ffe08a"), "wrap": Color("0c0802"), "pat": 2, "shine": 1, "aim": 6.5, "pow": 6.5, "prec": 6.5, "spin": 6.5, "fx": "infinity", "rare": "TEMPORADA"},
 	{"id": "gelo_eterno", "name": "Gelo Eterno", "price": 0, "pass": 80, "shaft": Color("f2fbff"), "butt": Color("0c3a6a"), "butt2": Color("bff0ff"), "accent": Color("ffffff"), "ring": Color("dff6ff"), "wrap": Color("041424"), "pat": 6, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 4, "fx": "ice", "rare": "LENDÁRIO"},
 	{"id": "nebulosa", "name": "Nebulosa", "price": 0, "pass": 90, "shaft": Color("f6f0ff"), "butt": Color("2a0a4a"), "butt2": Color("ff6ad5"), "accent": Color("7fe3ff"), "ring": Color("e0c8ff"), "wrap": Color("0e0418"), "pat": 8, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 5, "fx": "galaxy", "rare": "MÍTICO"},
 	{"id": "obsidiana", "name": "Obsidiana", "price": 0, "pass": 85, "shaft": Color("ece8e0"), "butt": Color("0a0a0c"), "butt2": Color("7a3dff"), "accent": Color("e6d8ff"), "ring": Color("b48cff"), "wrap": Color("050508"), "pat": 3, "shine": 1, "aim": 5, "pow": 4, "prec": 5, "spin": 5, "fx": "arc", "rare": "LENDÁRIO"},
@@ -2736,7 +2744,7 @@ func end_game(win_idx: int) -> void:
 			reward_txt = "+15 moedas"
 	var me_won: bool = (win_idx == 0) if mode == Mode.AI else (win_idx == net_seat % 2)
 	# o anfitrião avisa o servidor quem ganhou (o torneio usa isso para avançar a chave)
-	if mode == Mode.ONLINE and net != null and net.is_host and not net4:
+	if mode == Mode.ONLINE and net != null and net.is_host:
 		net.world_send({"t": "mresult", "team": win_idx})
 	if (mode == Mode.AI or mode == Mode.ONLINE) and me_won:
 		play_victory()
@@ -5259,13 +5267,19 @@ func record_match(kind: String, won: bool, online: bool) -> void:
 
 
 # ---- liga semanal: pontos só no online; zera toda segunda-feira
+# elos do ranking da temporada (os pontos e o MMR são calculados no servidor)
 const DIVS := [
-	{"name": "BRONZE", "min": 0, "col": Color("c27c3a"), "prize": 100},
-	{"name": "PRATA", "min": 100, "col": Color("c9d3dd"), "prize": 250},
-	{"name": "OURO", "min": 250, "col": Color("ffd34a"), "prize": 500},
-	{"name": "DIAMANTE", "min": 500, "col": Color("6fe3ff"), "prize": 1000},
-	{"name": "MESTRE", "min": 900, "col": Color("ff5ad6"), "prize": 2000},
+	{"name": "BRONZE", "min": 0, "col": Color("c27c3a"), "prize": 300},
+	{"name": "PRATA", "min": 100, "col": Color("c9d3dd"), "prize": 600},
+	{"name": "OURO", "min": 250, "col": Color("ffd34a"), "prize": 1000},
+	{"name": "PLATINA", "min": 450, "col": Color("3fe0c5"), "prize": 1500},
+	{"name": "DIAMANTE", "min": 700, "col": Color("6fb8ff"), "prize": 2500},
+	{"name": "MESTRE", "min": 1000, "col": Color("c46aff"), "prize": 4000},
+	{"name": "GRÃO-MESTRE", "min": 1400, "col": Color("ff4a5a"), "prize": 6000},
+	{"name": "LENDA", "min": 1900, "col": Color("ffcf3a"), "prize": 10000},
 ]
+# prêmio da temporada por elo em que terminou: na Temporada 1 é taco (cada elo tem o seu)
+const SEASON_PRIZE := {1: ["t1_bronze", "t1_prata", "t1_ouro", "t1_platina", "t1_diamante", "t1_mestre", "t1_grao", "t1_lenda"]}
 
 
 func week_id() -> int:
@@ -5275,23 +5289,16 @@ func week_id() -> int:
 
 
 func week_left_txt() -> String:
-	var now := int(Time.get_unix_time_from_system() + Time.get_time_zone_from_system().bias * 60)
-	var next := (week_id() + 1) * 7 * 86400 - 3 * 86400
-	var left := maxi(0, next - now)
-	return "%dd %dh" % [left / 86400, (left % 86400) / 3600]
+	# (nome antigo) quanto falta para acabar a temporada
+	return "%d dias" % season_days_left()
 
 
+# ranking da temporada: o servidor calcula e manda ("rk"); aqui fica só a cópia para mostrar
 func league() -> Dictionary:
-	var lg: Dictionary = save.get("league", {})
-	var wk := week_id()
-	if int(lg.get("week", -1)) != wk:
-		# semana nova: guarda o prêmio da semana passada (se jogou) e zera os pontos
-		if int(lg.get("week", -1)) >= 0 and int(lg.get("games", 0)) > 0:
-			var dv := div_of(int(lg.get("pts", 0)))
-			save["league_prize"] = {"div": dv, "coins": int(DIVS[dv].prize), "pts": int(lg.get("pts", 0))}
-		lg = {"week": wk, "pts": 0, "games": 0, "best": int(lg.get("best", 0))}
-		save["league"] = lg
-	return lg
+	var rk: Dictionary = save.get("rk", {})
+	if int(rk.get("s", 0)) != int(SEASON.n):
+		rk = {"s": int(SEASON.n), "pts": 0, "games": 0, "wins": 0, "peak": 0}
+	return {"week": int(rk.get("s", 1)), "pts": int(rk.get("pts", 0)), "games": int(rk.get("games", 0)), "best": int(rk.get("peak", 0)), "wins": int(rk.get("wins", 0))}
 
 
 func div_of(pts: int) -> int:
@@ -5302,28 +5309,52 @@ func div_of(pts: int) -> int:
 	return d
 
 
-func league_add(won: bool, stake: int) -> void:
-	var lg := league()
-	var gain := (20 + mini(stake, 1000) / 50) if won else -8
-	lg.pts = maxi(0, int(lg.pts) + gain)
-	lg.games = int(lg.games) + 1
-	lg.best = maxi(int(lg.get("best", 0)), div_of(int(lg.pts)))
-	save["league"] = lg
+func league_add(_won: bool, _stake: int) -> void:
+	pass  # os pontos agora são calculados no servidor
+
+
+var rk_last_delta := 0
+
+
+func rk_update(m: Dictionary) -> void:
+	save["rk"] = {"s": int(m.get("s", SEASON.n)), "pts": int(m.get("pts", 0)), "games": int(m.get("games", 0)), "wins": int(m.get("wins", 0)), "peak": int(m.get("peak", 0))}
+	write_save()
+	if m.has("delta"):
+		rk_last_delta = int(m.delta)
+		if ui != null:
+			ui.rank_delta(int(m.delta), bool(m.get("up", false)))
+
+
+# fim de temporada: o servidor manda o elo em que a pessoa terminou; aqui entrega o taco e as moedas
+func season_prize(m: Dictionary) -> void:
+	var sn := int(m.get("s", 0))
+	var tier := clampi(int(m.get("tier", 0)), 0, DIVS.size() - 1)
+	var got: Array = save.get("season_got", [])
+	if got.has(sn):
+		if net != null:
+			net.world_send({"t": "season_ack", "s": sn})
+		return
+	got.append(sn)
+	save["season_got"] = got
+	var coins: int = int(DIVS[tier].prize)
+	save.coins += coins
+	eco(coins, 0, "temporada")
+	var item := ""
+	var lst: Array = SEASON_PRIZE.get(sn, [])
+	if tier < lst.size():
+		item = str(lst[tier])
+		if not save.owned.has(item):
+			save.owned.append(item)
+	write_save()
 	if net != null:
-		net.send_score()
+		net.world_send({"t": "season_ack", "s": sn})
+	if ui != null:
+		var it := item_def(item)
+		ui.show_reward("Fim da Temporada %d: você terminou no %s!" % [sn, DIVS[tier].name], ("%s + " % str(it.get("name", ""))) + "%d MOEDAS" % coins, {"coins": coins})
 
 
 func league_prize_check() -> void:
-	league()
-	var pz: Dictionary = save.get("league_prize", {})
-	if pz.is_empty():
-		return
-	save.erase("league_prize")
-	save.coins += int(pz.coins)
-	eco(int(pz.coins), 0, "liga")
-	write_save()
-	if ui != null:
-		ui.show_reward("Fim da liga da semana: você ficou no %s (%d pontos)" % [DIVS[int(pz.div)].name, int(pz.pts)], "+%d MOEDAS" % int(pz.coins), {"coins": int(pz.coins)})
+	pass
 
 
 # ---- conquistas
@@ -5344,8 +5375,8 @@ const ACHS := [
 	{"id": "bet1k", "name": "Mesa de 1K", "desc": "Ganhe uma aposta de 1K", "k": "bet1k_won", "n": 1, "r": 500},
 	{"id": "daily7", "name": "Fiel", "desc": "Jogue 7 dias seguidos", "k": "daily_best", "n": 7, "r": 300},
 	{"id": "cues5", "name": "Colecionador", "desc": "Tenha 5 tacos", "k": "cues_owned", "n": 5, "r": 200},
-	{"id": "gold", "name": "Ouro na Liga", "desc": "Chegue na divisão OURO", "k": "div_best", "n": 2, "r": 300},
-	{"id": "master", "name": "Mestre da Liga", "desc": "Chegue na divisão MESTRE", "k": "div_best", "n": 4, "r": 1500},
+	{"id": "gold", "name": "Ouro no Ranking", "desc": "Chegue no elo OURO", "k": "div_best", "n": 2, "r": 300},
+	{"id": "master", "name": "Mestre do Ranking", "desc": "Chegue no elo MESTRE", "k": "div_best", "n": 5, "r": 1500},
 ]
 
 
@@ -5403,7 +5434,7 @@ func need_txt(need: String) -> String:
 	if p[0] == "lv":
 		return "Nível %s" % p[1]
 	if p[0] == "div":
-		return "Liga: %s" % DIVS[int(p[1])].name
+		return "Ranking: %s" % DIVS[int(p[1])].name
 	for a in ACHS:
 		if str(a.id) == p[1]:
 			return "Conquista: %s" % a.name

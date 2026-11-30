@@ -687,7 +687,7 @@ func _show_over() -> void:
 	if won:
 		game.mission_event("win", 1)
 		game.mission_event("truco_win", 1)
-	if netmode == "host" and n == 2:
+	if netmode == "host":
 		game.net.world_send({"t": "mresult", "team": winner})
 	if netmode != "":
 		game.mission_event("online", 1)
