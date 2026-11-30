@@ -6530,10 +6530,10 @@ func profile_remote(m: Dictionary) -> void:
 		cv.draw_string(f, Vector2(0, 184), nm, HORIZONTAL_ALIGNMENT_CENTER, 520, 32, Color.WHITE)
 		var ti: Dictionary = AV.find(AV.TITLES, str(d.get("ti", "novato")))
 		cv.draw_string(f, Vector2(0, 212), str(ti.name) + "   •   Nível %d" % int(d.get("lvl", 1)), HORIZONTAL_ALIGNMENT_CENTER, 520, 18, Color("f4c542"))
-		var dv := clampi(int(d.get("div", 0)), 0, 4)
+		var dv := clampi(int(d.get("div", 0)), 0, game.DIVS.size() - 1)
 		_div_badge(cv, Vector2(70, 268), 26, dv)
 		cv.draw_string(f, Vector2(104, 264), "%s  •  %d pts" % [game.DIVS[dv].name, int(d.get("pts", 0))], HORIZONTAL_ALIGNMENT_LEFT, 200, 16, game.DIVS[dv].col)
-		cv.draw_string(f, Vector2(104, 286), "liga da semana", HORIZONTAL_ALIGNMENT_LEFT, 200, 12, Color(1, 1, 1, 0.5))
+		cv.draw_string(f, Vector2(104, 286), "ranking • temporada %d" % int(game.SEASON.n), HORIZONTAL_ALIGNMENT_LEFT, 200, 12, Color(1, 1, 1, 0.5))
 		var pl := maxi(1, int(d.get("played", 0)))
 		cv.draw_string(f, Vector2(300, 254), "Vitórias: %d (%d%%)" % [int(d.get("wins", 0)), int(round(100.0 * int(d.get("wins", 0)) / pl))], HORIZONTAL_ALIGNMENT_LEFT, 220, 16, Color.WHITE)
 		cv.draw_string(f, Vector2(300, 276), "Maior sequência: %d" % int(d.get("best", 0)), HORIZONTAL_ALIGNMENT_LEFT, 220, 16, Color.WHITE)
@@ -6751,7 +6751,7 @@ func _rank_render() -> void:
 		c.queue_free()
 	var list: Array = rk_data.get("top", []) if rk_tab == "todos" else rk_data.get("friends", [])
 	if list.is_empty():
-		_rank_msg("Ninguém pontuou ainda nesta semana. Jogue online e seja o primeiro!" if rk_tab == "todos" else "Nenhum amigo pontuou ainda nesta semana.")
+		_rank_msg("Ninguém pontuou ainda nesta temporada. Jogue online e seja o primeiro!" if rk_tab == "todos" else "Nenhum amigo pontuou ainda nesta temporada.")
 		return
 	for e in list:
 		var mine: bool = str(e.code) == game.my_code().to_upper()
