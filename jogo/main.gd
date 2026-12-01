@@ -1617,9 +1617,27 @@ func _make_sounds() -> void:
 const UI_SOUNDS := ["click", "coin", "cash", "lose", "whoosh", "pop", "levelup", "tick", "card", "gift", "victory", "win"]
 
 
+var _snd_frame := -1
+var _fps_avg := 60.0
+var low_perf := false
+var _snd_n := 0
+
+
 func play(sname: String, vol: float = 1.0) -> void:
 	if bot or not save.sfx:
 		return
+	if sname == "hit" or sname == "rail":
+		# na quebra acontecem dezenas de batidas no mesmo quadro: tocar todas pesava no celular fraco
+		# e o ouvido nem distingue. Toca no máximo 3 por quadro e ignora as batidinhas quase mudas
+		if vol < 0.08:
+			return
+		var fr := Engine.get_process_frames()
+		if fr != _snd_frame:
+			_snd_frame = fr
+			_snd_n = 0
+		if _snd_n >= 3:
+			return
+		_snd_n += 1
 	if st == St.MENU and not UI_SOUNDS.has(sname):
 		return
 	var p: AudioStreamPlayer = pool[pool_i]
@@ -2036,25 +2054,25 @@ func timer_update() -> void:
 
 
 func move_balls() -> void:
-	rot_count += 1
+	# otimizado para celular fraco: a física roda 240x por segundo, então tudo aqui dentro foi enxugado
+	# (o resultado das bolas é EXATAMENTE o mesmo de antes; só a rotação visual foi para o desenho)
+	var live: Array = []
 	for b in balls:
 		if b.on:
 			b["pp"] = b.pos
-	for b in balls:
-		if not b.on:
-			continue
+			live.append(b)
+	for b in live:
 		var v: Vector2 = b.vel
 		if v == Vector2.ZERO:
 			continue
 		var p: Vector2 = b.pos + v * DT
 		var sp := v.length()
-		b.basis = Basis(Vector3(-v.y, v.x, 0.0) / sp, sp * DT / R) * b.basis
-		if rot_count % 120 == 0:
-			b.basis = b.basis.orthonormalized()
+		# giro da bola: só soma aqui; o desenho aplica uma vez por quadro (antes eram 4 a 8 contas de matriz por quadro por bola)
+		var rv: Vector3 = b.get("rv", Vector3.ZERO)
+		rv += Vector3(-v.y, v.x, 0.0) * (DT / R)
 		if b.n == 0 and (absf(b.top) > 0.01 or absf(b.side) > 0.01):
 			var dv: Vector2 = v / sp
-			b.basis = Basis(Vector3(-dv.y, dv.x, 0.0), b.top * 9.0 * DT) * b.basis
-			b.basis = Basis(Vector3(0.0, 0.0, 1.0), -b.side * 10.0 * DT) * b.basis
+			rv += Vector3(-dv.y, dv.x, 0.0) * (b.top * 9.0 * DT) + Vector3(0.0, 0.0, -b.side * 10.0 * DT)
 			v += Vector2(-dv.y, dv.x) * b.side * 14.0 * minf(1.0, sp / 500.0) * DT
 			b.top *= 1.0 - 1.8 * DT
 			b.side *= 1.0 - 0.7 * DT
@@ -2065,11 +2083,16 @@ func move_balls() -> void:
 			b.side = 0.0
 		else:
 			v *= ns / sp
-		var ch := cushion_hit(b, p, v, true)
-		p = ch[0]
-		v = ch[1]
+		b["rv"] = rv
+		if absf(p.x) >= HW - R - 2.0 or absf(p.y) >= HH - R - 2.0:
+			var ch := cushion_hit(b, p, v, true)
+			p = ch[0]
+			v = ch[1]
 		b.pos = p
 		b.vel = v
+		# longe das caçapas e dentro da mesa: não precisa medir distância para as 6 caçapas
+		if absf(p.y) < 230.0 and absf(p.x) <= HW + 40.0:
+			continue
 		var caught := -1
 		for k in POCK.size():
 			var dd: float = p.distance_to(POCK[k])
@@ -2087,25 +2110,37 @@ func move_balls() -> void:
 					caught = k
 		if caught != -1:
 			pocket_ball(b, POCK[caught])
-	var n := balls.size()
+	# pares de bolas: mesma ordem de antes (o resultado não muda), mas só com as que estão na mesa
+	# (bola encaçapada não entra) e sem conta nenhuma quando as duas estão paradas ou longe
+	live.clear()
+	for b in balls:
+		if b.on:
+			live.append(b)
+	var n := live.size()
+	# posições e "parada?" em listas simples (ler do dicionário 120 vezes por passo era o que mais pesava)
+	var P := PackedVector2Array()
+	P.resize(n)
+	var still := PackedByteArray()
+	still.resize(n)
 	for i in n:
-		var a: Dictionary = balls[i]
-		if not a.on:
-			continue
+		P[i] = live[i].pos
+		still[i] = 1 if live[i].vel == Vector2.ZERO else 0
+	for i in n:
+		var a: Dictionary = live[i]
+		var apos: Vector2 = P[i]
+		var astill: bool = still[i] == 1
 		for j in range(i + 1, n):
-			var b: Dictionary = balls[j]
-			if not b.on:
+			if astill and still[j] == 1:
 				continue
-			if a.vel == Vector2.ZERO and b.vel == Vector2.ZERO:
-				continue
-			var d: Vector2 = b.pos - a.pos
+			var d: Vector2 = P[j] - apos
 			var d2 := d.length_squared()
 			# longe demais para se tocarem neste passo (nenhuma bola anda 40px em 1/240s): pula as contas.
 			# o resultado é exatamente o mesmo de antes, só que sem gastar com os pares distantes
 			if d2 > PAIR_FAR2:
 				continue
+			var b: Dictionary = live[j]
 			var ccd_rem := 0.0
-			if ccd_on and a.has("pp") and b.has("pp") and (b.pp - a.pp).length_squared() >= 4.0 * R * R:
+			if ccd_on and (b.pp - a.pp).length_squared() >= 4.0 * R * R:
 				# colisão contínua: volta as bolas ao instante exato do toque (antes só fazia isso quando
 				# uma atravessava a outra; numa tacada forte elas se sobrepunham uns pixels e a bola saía torta)
 				var r0: Vector2 = b.pp - a.pp
@@ -2155,6 +2190,12 @@ func move_balls() -> void:
 				if ccd_rem > 0.0:
 					a.pos += a.vel * DT * ccd_rem
 					b.pos += b.vel * DT * ccd_rem
+			apos = a.pos
+			astill = a.vel == Vector2.ZERO
+			P[i] = apos
+			still[i] = 1 if astill else 0
+			P[j] = b.pos
+			still[j] = 1 if b.vel == Vector2.ZERO else 0
 	for b in balls:
 		if b.on and b.vel != Vector2.ZERO:
 			return
@@ -2300,7 +2341,7 @@ func _impact_leaf(c: CanvasItem, p: Vector2, s: float, rot: float, col: Color, w
 	for j in 12:
 		var a := float(j) / 12.0 * TAU
 		pts.append(p + Vector2(cos(a) * s, sin(a) * s * wide).rotated(rot))
-	c.draw_colored_polygon(pts, col)
+	tb_poly(pts, col)
 
 
 func draw_impact(c: CanvasItem, f: Dictionary, font: Font) -> void:
@@ -2312,58 +2353,59 @@ func draw_impact(c: CanvasItem, f: Dictionary, font: Font) -> void:
 	match str(f.get("k", "txt")):
 		"ring":
 			var r: float = lerpf(float(f.r0), float(f.r1), 1.0 - pow(1.0 - k, 2.0))
-			c.draw_arc(pos, r, 0, TAU, 40, col, float(f.w) * (1.0 - k * 0.6))
-			c.draw_arc(pos, r, 0, TAU, 40, Color(col.r, col.g, col.b, col.a * 0.3), float(f.w) * 3.0)
+			tb_ring(pos, r, col, float(f.w) * (1.0 - k * 0.6), 36)
+			tb_ring(pos, r, Color(col.r, col.g, col.b, col.a * 0.3), float(f.w) * 3.0, 36)
 		"halo":
 			var r2: float = lerpf(float(f.r0), float(f.r1), 1.0 - pow(1.0 - k, 2.0))
-			c.draw_set_transform(pos + Vector2(0, -r2 * 0.3), 0.0, Vector2(1.0, 0.35))
-			c.draw_arc(Vector2.ZERO, r2, 0, TAU, 40, col, float(f.w) * 2.0)
-			c.draw_arc(Vector2.ZERO, r2, 0, TAU, 40, Color(1, 1, 0.9, col.a * 0.5), float(f.w) * 5.0)
-			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			tb_ring(pos + Vector2(0, -r2 * 0.3), r2, col, float(f.w) * 2.0, 36, 0.35)
+			tb_ring(pos + Vector2(0, -r2 * 0.3), r2, Color(1, 1, 0.9, col.a * 0.5), float(f.w) * 5.0, 36, 0.35)
 		"flash":
-			c.draw_circle(pos, float(f.r) * (0.6 + 0.6 * k), Color(col.r, col.g, col.b, col.a * 0.55))
-			c.draw_circle(pos, float(f.r) * 0.45 * (1.0 - k), Color(1, 1, 1, col.a))
+			tb_circle(pos, float(f.r) * (0.6 + 0.6 * k), Color(col.r, col.g, col.b, col.a * 0.55))
+			tb_circle(pos, float(f.r) * 0.45 * (1.0 - k), Color(1, 1, 1, col.a))
 		"spark":
 			var v: Vector2 = f.v
-			c.draw_line(pos, pos - v * 0.06, Color(col.r, col.g, col.b, col.a * 0.6), float(f.s))
-			c.draw_circle(pos, float(f.s), col)
+			tb_line(pos, pos - v * 0.06, Color(col.r, col.g, col.b, col.a * 0.6), float(f.s))
+			tb_circle(pos, float(f.s), col)
 		"sq":
 			var sz: float = f.s
-			c.draw_rect(Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col, true)
-			c.draw_rect(Rect2(pos - Vector2(sz, sz), Vector2(sz, sz) * 2.0), Color(col.r, col.g, col.b, col.a * 0.25), true)
+			tb_rect(Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col)
+			tb_rect(Rect2(pos - Vector2(sz, sz), Vector2(sz, sz) * 2.0), Color(col.r, col.g, col.b, col.a * 0.25))
 		"leaf":
 			_impact_leaf(c, pos, float(f.s), float(f.rot), col, 0.45)
-			c.draw_line(pos - Vector2(float(f.s), 0).rotated(float(f.rot)), pos + Vector2(float(f.s), 0).rotated(float(f.rot)), Color(0, 0, 0, col.a * 0.25), 1.0)
+			tb_line(pos - Vector2(float(f.s), 0).rotated(float(f.rot)), pos + Vector2(float(f.s), 0).rotated(float(f.rot)), Color(0, 0, 0, col.a * 0.25), 1.0)
 		"feather":
 			_impact_leaf(c, pos, float(f.s), float(f.rot), Color(1, 1, 1, col.a * 0.95), 0.32)
-			c.draw_line(pos - Vector2(float(f.s) * 1.2, 0).rotated(float(f.rot)), pos + Vector2(float(f.s), 0).rotated(float(f.rot)), Color(0.85, 0.7, 0.3, col.a), 1.4)
+			tb_line(pos - Vector2(float(f.s) * 1.2, 0).rotated(float(f.rot)), pos + Vector2(float(f.s), 0).rotated(float(f.rot)), Color(0.85, 0.7, 0.3, col.a), 1.4)
 		"shard":
 			var sz2: float = f.s
 			var rt: float = f.rot
 			var tri := PackedVector2Array([pos + Vector2(0, -sz2).rotated(rt), pos + Vector2(sz2 * 0.6, sz2 * 0.7).rotated(rt), pos + Vector2(-sz2 * 0.6, sz2 * 0.7).rotated(rt)])
-			c.draw_colored_polygon(tri, col)
-			c.draw_line(tri[0], tri[1], Color(1, 1, 1, col.a * 0.8), 1.2)
+			tb_poly(tri, col)
+			tb_line(tri[0], tri[1], Color(1, 1, 1, col.a * 0.8), 1.2)
 		"pull":
-			c.draw_circle(pos, float(f.s) * (1.0 - k * 0.5), Color(col.r, col.g, col.b, minf(1.0, k * 3.0) * al))
+			tb_circle(pos, float(f.s) * (1.0 - k * 0.5), Color(col.r, col.g, col.b, minf(1.0, k * 3.0) * al))
 		"hole":
 			var hr: float = float(f.r) * sin(k * PI)
-			c.draw_circle(pos, hr * 1.8, Color(0.64, 0.35, 1.0, 0.25 * al))
-			c.draw_arc(pos, hr * 1.25, 0, TAU, 32, Color(1.0, 0.6, 0.2, 0.8 * al), 2.5)
-			c.draw_circle(pos, hr, Color(0, 0, 0, 0.92 * al))
+			tb_circle(pos, hr * 1.8, Color(0.64, 0.35, 1.0, 0.25 * al))
+			tb_ring(pos, hr * 1.25, Color(1.0, 0.6, 0.2, 0.8 * al), 2.5, 32)
+			tb_circle(pos, hr, Color(0, 0, 0, 0.92 * al))
 		"heart":
 			var hs: float = float(f.s) * (1.0 - k * 0.3)
 			var hp := PackedVector2Array()
 			for j in 20:
 				var s := float(j) / 20.0 * TAU
 				hp.append(pos + Vector2(16.0 * pow(sin(s), 3.0), -(13.0 * cos(s) - 5.0 * cos(2.0 * s) - 2.0 * cos(3.0 * s) - cos(4.0 * s))) * hs / 17.0)
-			c.draw_colored_polygon(hp, col)
+			tb_poly(hp, col)
 		"bubble":
-			c.draw_arc(pos, float(f.s) * (1.0 + k * 0.4), 0, TAU, 18, col, 1.6)
-			c.draw_circle(pos + Vector2(-0.3, -0.3) * float(f.s), float(f.s) * 0.25, Color(1, 1, 1, col.a * 0.7))
+			tb_ring(pos, float(f.s) * (1.0 + k * 0.4), col, 1.6, 18)
+			tb_circle(pos + Vector2(-0.3, -0.3) * float(f.s), float(f.s) * 0.25, Color(1, 1, 1, col.a * 0.7))
 		"bolt":
 			var flick := 0.6 + 0.4 * sin(float(f.t) * 70.0)
-			c.draw_polyline(f.pts, Color(col.r, col.g, col.b, col.a * 0.45 * flick), 7.0)
-			c.draw_polyline(f.pts, Color(1, 1, 1, col.a * flick), 2.2)
+			var bp: PackedVector2Array = f.pts
+			for j in bp.size() - 1:
+				tb_line(bp[j], bp[j + 1], Color(col.r, col.g, col.b, col.a * 0.45 * flick), 7.0)
+			for j in bp.size() - 1:
+				tb_line(bp[j], bp[j + 1], Color(1, 1, 1, col.a * flick), 2.2)
 		_:
 			if f.get("rainbow", false):
 				col = Color.from_hsv(fmod(float(f.t) * 1.5, 1.0), 0.6, 1.0, al)
@@ -4022,8 +4064,21 @@ func update_visuals(delta: float) -> void:
 		var spr: Sprite2D = b.spr
 		var m: ShaderMaterial = spr.material
 		var bs: Basis = b.basis
+		# giro acumulado pela física desde o último quadro: aplica de uma vez só
+		var rv: Vector3 = b.get("rv", Vector3.ZERO)
+		var turned: bool = not b.has("lb")
+		if rv != Vector3.ZERO:
+			b["rv"] = Vector3.ZERO
+			var ang := rv.length()
+			if ang > 0.000001:
+				bs = Basis(rv / ang, ang) * bs
+				b["rc"] = int(b.get("rc", 0)) + 1
+				if int(b.rc) % 30 == 0:
+					bs = bs.orthonormalized()
+				b.basis = bs
+				turned = true
 		# só manda a rotação para o shader quando a bola girou (parada não gasta nada)
-		if b.get("lb", Basis()) != bs or not b.has("lb"):
+		if turned:
 			b["lb"] = bs
 			m.set_shader_parameter("rx", bs.x)
 			m.set_shader_parameter("ry", bs.y)
@@ -4093,9 +4148,17 @@ func _process(delta: float) -> void:
 		opp_away_t = maxf(0.0, opp_away_t - delta)
 	overlay.queue_redraw()
 	_fx_frame += 1
+	# celular fraco: se o jogo passar a rodar abaixo de ~40 quadros/s, as luzes/animações decorativas
+	# passam a ser redesenhadas com menos frequência (a física e as bolas continuam iguais)
+	_fps_avg = lerpf(_fps_avg, 1.0 / maxf(delta, 0.001), 0.05)
+	if _fps_avg < 40.0:
+		low_perf = true
+	elif _fps_avg > 52.0:
+		low_perf = false
+	var fx_div := 4 if low_perf else 2
 	if edge_node != null:
 		edge_node.visible = edge_mode() != ""
-		if edge_node.visible and _fx_frame % 2 == 0:  # luz da borda a 30 quadros/s já fica lisa
+		if edge_node.visible and _fx_frame % fx_div == 0:  # luz da borda a 30 quadros/s já fica lisa
 			edge_node.queue_redraw()
 	if felt_fx != null and str(felt_def().get("anim", "")) != "":
 		# durante a partida a animação fica bem fraquinha (para não atrapalhar a mira); forte só no menu
@@ -4103,7 +4166,7 @@ func _process(delta: float) -> void:
 		var tgt: float = 0.0 if not on_fx else (1.0 if st == St.MENU or st == St.OVER else (0.15 if st == St.AIM or st == St.STRIKE else 0.3))
 		felt_fx.modulate.a = move_toward(felt_fx.modulate.a, tgt, delta * 1.5)
 		felt_fx.visible = felt_fx.modulate.a > 0.01
-		if felt_fx.visible:
+		if felt_fx.visible and (st == St.MENU or _fx_frame % fx_div == 0):  # na partida, 30 quadros/s bastam (fica bem fraquinha)
 			felt_fx.queue_redraw()
 	hud.queue_redraw()
 
@@ -4348,8 +4411,14 @@ func _draw_overlay() -> void:
 		var pul := 0.5 + 0.5 * sin(sim_t * 5.0)
 		for tb in target_balls():
 			overlay.draw_arc(tb.pos, R + 4.0 + pul * 2.0, 0, TAU, 28, Color(1.0, 0.95, 0.4, 0.55 + 0.35 * pul), 2.5)
+	# efeitos de batida dos tacos ELITE: dezenas de partículas viram UM comando de desenho (antes ~80 por quadro bem na hora da tacada)
 	for f in impacts:
-		draw_impact(overlay, f, font)
+		if f.has("k"):
+			draw_impact(overlay, f, font)
+	tb_flush(overlay)
+	for f in impacts:
+		if not f.has("k"):
+			draw_impact(overlay, f, font)
 	if st != St.AIM and st != St.STRIKE:
 		return
 	var cue := get_ball(0)
@@ -4467,10 +4536,91 @@ func _draw_edge_fx() -> void:
 					var on := FxScript.hsh(floor(s2 / 36.0) + zap * 7.7)
 					pulse = 0.25 + (0.75 if on > 0.78 else 0.0)
 					col = Color(0.45, 0.85, 1.0, 0.9 * pulse)
-			c.draw_line(p0, p1, Color(col.r, col.g, col.b, 0.16 * pulse), 13.0 * pv_boost)
-			c.draw_line(p0, p1, Color(col.r, col.g, col.b, 0.32 * pulse), 7.0 * pv_boost)
-			c.draw_line(p0, p1, col.lightened(0.3), 2.6 * pv_boost)
+			tb_line(p0, p1, Color(col.r, col.g, col.b, 0.16 * pulse), 13.0 * pv_boost)
+			tb_line(p0, p1, Color(col.r, col.g, col.b, 0.32 * pulse), 7.0 * pv_boost)
+			tb_line(p0, p1, col.lightened(0.3), 2.6 * pv_boost)
 		dist += ln
+	tb_flush(c)
+
+
+# ---- desenho em lote: junta centenas de linhas/bolinhas num ÚNICO comando para a GPU
+# (a fita de luz das bordas fazia ~290 chamadas de desenho por quadro; no celular fraco isso derrubava o FPS)
+var _tb_p := PackedVector2Array()
+var _tb_c := PackedColorArray()
+var _tb_i := PackedInt32Array()
+
+
+func tb_line(a: Vector2, b: Vector2, col: Color, w: float) -> void:
+	var d := b - a
+	var l := d.length()
+	if l < 0.001:
+		return
+	var nn := Vector2(-d.y, d.x) / l * (w * 0.5)
+	var o := _tb_p.size()
+	_tb_p.append(a + nn)
+	_tb_p.append(b + nn)
+	_tb_p.append(b - nn)
+	_tb_p.append(a - nn)
+	for k in 4:
+		_tb_c.append(col)
+	_tb_i.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
+
+
+func tb_circle(p: Vector2, r: float, col: Color, seg: int = 12) -> void:
+	var o := _tb_p.size()
+	_tb_p.append(p)
+	_tb_c.append(col)
+	for k in seg:
+		_tb_p.append(p + Vector2.from_angle(TAU * float(k) / float(seg)) * r)
+		_tb_c.append(col)
+	for k in seg:
+		_tb_i.append_array([o, o + 1 + k, o + 1 + (k + 1) % seg])
+
+
+func tb_poly(pts: PackedVector2Array, col: Color) -> void:
+	# polígono convexo (pétala): leque a partir do 1º ponto
+	var o := _tb_p.size()
+	for q in pts:
+		_tb_p.append(q)
+		_tb_c.append(col)
+	for k in range(1, pts.size() - 1):
+		_tb_i.append_array([o, o + k, o + k + 1])
+
+
+func tb_rect(r: Rect2, col: Color) -> void:
+	var o := _tb_p.size()
+	_tb_p.append_array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	for k in 4:
+		_tb_c.append(col)
+	_tb_i.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
+
+
+func tb_ring(p: Vector2, r: float, col: Color, w: float, seg: int = 12, ysc: float = 1.0) -> void:
+	var o := _tb_p.size()
+	for k in seg:
+		var d := Vector2.from_angle(TAU * float(k) / float(seg))
+		if ysc != 1.0:
+			_tb_p.append(p + Vector2(d.x, d.y * ysc) * (r + w * 0.5))
+			_tb_p.append(p + Vector2(d.x, d.y * ysc) * (r - w * 0.5))
+			_tb_c.append(col)
+			_tb_c.append(col)
+			continue
+		_tb_p.append(p + d * (r + w * 0.5))
+		_tb_p.append(p + d * (r - w * 0.5))
+		_tb_c.append(col)
+		_tb_c.append(col)
+	for k in seg:
+		var i0 := o + k * 2
+		var i1 := o + ((k + 1) % seg) * 2
+		_tb_i.append_array([i0, i1, i0 + 1, i1, i1 + 1, i0 + 1])
+
+
+func tb_flush(c: CanvasItem) -> void:
+	if not _tb_i.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(), _tb_i, _tb_p, _tb_c)
+	_tb_p = PackedVector2Array()
+	_tb_c = PackedColorArray()
+	_tb_i = PackedInt32Array()
 
 
 # pisca-pisca: fio verde com lâmpadas coloridas que acendem em sequência
@@ -4489,16 +4639,17 @@ func _draw_xmas_lights(c: CanvasItem, segs: Array) -> void:
 		for k in n + 1:
 			var p := a0 + dir * (float(k) * ln / maxf(1.0, float(n)))
 			var sag := nrm * 4.0 * pv_boost
-			c.draw_line(prev, p + sag * 0.0, Color(0.05, 0.25, 0.1, 0.9), 2.0 * pv_boost)
+			tb_line(prev, p + sag * 0.0, Color(0.05, 0.25, 0.1, 0.9), 2.0 * pv_boost)
 			prev = p
 			var col: Color = cols[idx % cols.size()]
 			var ph := fposmod(fx_t * 1.6 - float(idx) * 0.37, 3.0)
 			var on := 1.0 if ph < 1.6 else 0.25
 			on *= 0.75 + 0.25 * sin(fx_t * 9.0 + float(idx))
-			c.draw_circle(p, 9.0 * pv_boost, Color(col.r, col.g, col.b, 0.22 * on))
-			c.draw_circle(p, 4.2 * pv_boost, Color(col.r * on + 0.1, col.g * on + 0.1, col.b * on + 0.1, 1.0))
-			c.draw_circle(p - Vector2(1.2, 1.2) * pv_boost, 1.4 * pv_boost, Color(1, 1, 1, 0.8 * on))
+			tb_circle(p, 9.0 * pv_boost, Color(col.r, col.g, col.b, 0.22 * on), 14)
+			tb_circle(p, 4.2 * pv_boost, Color(col.r * on + 0.1, col.g * on + 0.1, col.b * on + 0.1, 1.0), 10)
+			tb_circle(p - Vector2(1.2, 1.2) * pv_boost, 1.4 * pv_boost, Color(1, 1, 1, 0.8 * on), 6)
 			idx += 1
+	tb_flush(c)
 
 
 func _h(x: float) -> float:
@@ -4520,10 +4671,10 @@ func _draw_felt_fx() -> void:
 			for i in 60:
 				var p := Vector2((_h(float(i) * 1.7) * 2.0 - 1.0) * W2, (_h(float(i) * 3.1) * 2.0 - 1.0) * H2)
 				var tw: float = pow(0.5 + 0.5 * sin(t * (1.5 + _h(float(i)) * 3.0) + float(i)), 3.0)
-				c.draw_circle(p, 1.2 + tw * 1.6, Color(1.0, 0.95, 0.8, 0.25 + 0.55 * tw))
+				tb_circle(p, 1.2 + tw * 1.6, Color(1.0, 0.95, 0.8, 0.25 + 0.55 * tw))
 				if tw > 0.85:
-					c.draw_line(p - Vector2(6, 0), p + Vector2(6, 0), Color(1, 1, 1, 0.35 * tw), 1.0)
-					c.draw_line(p - Vector2(0, 6), p + Vector2(0, 6), Color(1, 1, 1, 0.35 * tw), 1.0)
+					tb_line(p - Vector2(6, 0), p + Vector2(6, 0), Color(1, 1, 1, 0.35 * tw), 1.0)
+					tb_line(p - Vector2(0, 6), p + Vector2(0, 6), Color(1, 1, 1, 0.35 * tw), 1.0)
 			var ph := fposmod(t * 0.35, 1.0)
 			var sid: float = floor(t * 0.35)
 			var a0 := Vector2((_h(sid) * 1.6 - 0.8) * W2, -H2 + _h(sid * 2.0) * 60.0)
@@ -4531,7 +4682,7 @@ func _draw_felt_fx() -> void:
 			if ph < 0.6:
 				for k in 10:
 					var q := hd - Vector2(26, 16) * float(k) * 0.6
-					c.draw_circle(q, 2.4 * (1.0 - float(k) / 10.0), Color(1.0, 0.95, 0.8, 0.7 * (1.0 - float(k) / 10.0) * (1.0 - ph / 0.6)))
+					tb_circle(q, 2.4 * (1.0 - float(k) / 10.0), Color(1.0, 0.95, 0.8, 0.7 * (1.0 - float(k) / 10.0) * (1.0 - ph / 0.6)))
 		"aurora":
 			for k in 3:
 				var pts := PackedVector2Array()
@@ -4560,12 +4711,12 @@ func _draw_felt_fx() -> void:
 			for i in 7:
 				var p := Vector2((_h(float(i) * 5.3) * 2.0 - 1.0) * W2 * 0.85, (_h(float(i) * 2.9) * 2.0 - 1.0) * H2 * 0.8)
 				var pu := 0.5 + 0.5 * sin(t * 1.3 + float(i) * 1.9)
-				c.draw_circle(p, 50.0 + 25.0 * pu, Color(1.0, 0.35, 0.05, 0.05 + 0.05 * pu))
+				tb_circle(p, 50.0 + 25.0 * pu, Color(1.0, 0.35, 0.05, 0.05 + 0.05 * pu), 32)
 			for i in 40:
 				var life := fposmod(t * (0.12 + _h(float(i)) * 0.12) + _h(float(i) * 7.0), 1.0)
 				var x := (_h(float(i) * 3.3) * 2.0 - 1.0) * W2 + sin(t * 2.0 + float(i)) * 8.0
 				var y := H2 - life * H2 * 2.0
-				c.draw_circle(Vector2(x, y), 1.5 + (1.0 - life) * 2.0, Color(1.0, 0.6 - life * 0.4, 0.15, 0.7 * sin(life * PI)))
+				tb_circle(Vector2(x, y), 1.5 + (1.0 - life) * 2.0, Color(1.0, 0.6 - life * 0.4, 0.15, 0.7 * sin(life * PI)))
 		"sakura":
 			for i in 34:
 				var life := fposmod(t * (0.06 + _h(float(i)) * 0.05) + _h(float(i) * 4.0), 1.0)
@@ -4577,25 +4728,25 @@ func _draw_felt_fx() -> void:
 				for j in 10:
 					var aa := float(j) / 10.0 * TAU
 					pts2.append(Vector2(x, y) + Vector2(cos(aa) * 6.0, sin(aa) * 3.4 * (0.4 + 0.6 * absf(sin(rot)))).rotated(rot))
-				c.draw_colored_polygon(pts2, Color(1.0, 0.82, 0.88, 0.75 * sin(life * PI)))
+				tb_poly(pts2, Color(1.0, 0.82, 0.88, 0.75 * sin(life * PI)))
 		"sea":
 			for i in 9:
 				var p := Vector2(sin(t * 0.3 + float(i) * 2.1) * W2 * 0.8, cos(t * 0.25 + float(i) * 1.3) * H2 * 0.7)
-				c.draw_circle(p, 60.0 + 20.0 * sin(t + float(i)), Color(0.6, 1.0, 1.0, 0.045))
+				tb_circle(p, 60.0 + 20.0 * sin(t + float(i)), Color(0.6, 1.0, 1.0, 0.045), 32)
 			for i in 30:
 				var life := fposmod(t * (0.08 + _h(float(i)) * 0.08) + _h(float(i) * 9.0), 1.0)
 				var x := (_h(float(i) * 1.9) * 2.0 - 1.0) * W2 + sin(t * 3.0 + float(i)) * 6.0
 				var y := H2 - life * H2 * 2.0
 				var rr := 2.0 + _h(float(i) * 3.0) * 4.0
-				c.draw_arc(Vector2(x, y), rr, 0, TAU, 12, Color(0.85, 1.0, 1.0, 0.5 * sin(life * PI)), 1.2)
-				c.draw_circle(Vector2(x - rr * 0.35, y - rr * 0.35), rr * 0.25, Color(1, 1, 1, 0.5 * sin(life * PI)))
+				tb_ring(Vector2(x, y), rr, Color(0.85, 1.0, 1.0, 0.5 * sin(life * PI)), 1.2, 12)
+				tb_circle(Vector2(x - rr * 0.35, y - rr * 0.35), rr * 0.25, Color(1, 1, 1, 0.5 * sin(life * PI)))
 		"storm":
 			for i in 70:
 				var life := fposmod(t * 1.6 + _h(float(i) * 5.0), 1.0)
 				var x := (_h(float(i) * 2.7) * 2.2 - 1.1) * W2 + life * 80.0
 				var y := -H2 + life * H2 * 2.0
 				if absf(x) < W2:
-					c.draw_line(Vector2(x, y), Vector2(x - 8, y - 22), Color(0.75, 0.85, 1.0, 0.28), 1.2)
+					tb_line(Vector2(x, y), Vector2(x - 8, y - 22), Color(0.75, 0.85, 1.0, 0.28), 1.2)
 			var cyc := fposmod(t, 5.0)
 			if cyc < 0.35:
 				var fl := (1.0 if cyc < 0.08 or (cyc > 0.16 and cyc < 0.22) else 0.3)
@@ -4616,13 +4767,13 @@ func _draw_felt_fx() -> void:
 				var y := -H2 + life * H2 * 2.0
 				var rr := 1.6 + _h(float(i) * 7.0) * 2.6
 				var al := 0.65 * sin(life * PI)
-				c.draw_circle(Vector2(x, y), rr * 1.9, Color(1, 1, 1, al * 0.18))
-				c.draw_circle(Vector2(x, y), rr, Color(1, 1, 1, al))
+				tb_circle(Vector2(x, y), rr * 1.9, Color(1, 1, 1, al * 0.18))
+				tb_circle(Vector2(x, y), rr, Color(1, 1, 1, al))
 				if i % 7 == 0:
 					var fr := rr * 3.2
 					for a2 in 3:
 						var dv := Vector2.from_angle(float(a2) * PI / 3.0 + t * 0.5) * fr
-						c.draw_line(Vector2(x, y) - dv, Vector2(x, y) + dv, Color(1, 1, 1, al * 0.8), 1.0)
+						tb_line(Vector2(x, y) - dv, Vector2(x, y) + dv, Color(1, 1, 1, al * 0.8), 1.0)
 		"glints":
 			for i in 26:
 				var life := fposmod(t * 0.5 + _h(float(i) * 6.0), 1.0)
@@ -4631,9 +4782,10 @@ func _draw_felt_fx() -> void:
 				var a := sin(life * PI)
 				var sz := 3.0 + a * 9.0
 				var col2 := Color(1, 1, 1, 0.75 * a) if i % 3 != 0 else Color(1.0, 0.85, 0.4, 0.75 * a)
-				c.draw_line(p - Vector2(sz, 0), p + Vector2(sz, 0), col2, 1.4)
-				c.draw_line(p - Vector2(0, sz), p + Vector2(0, sz), col2, 1.4)
-				c.draw_circle(p, 1.8 * a, col2)
+				tb_line(p - Vector2(sz, 0), p + Vector2(sz, 0), col2, 1.4)
+				tb_line(p - Vector2(0, sz), p + Vector2(0, sz), col2, 1.4)
+				tb_circle(p, 1.8 * a, col2)
+	tb_flush(c)
 
 
 func _draw_cue_fx(additive: bool) -> void:
