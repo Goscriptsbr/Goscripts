@@ -3894,11 +3894,13 @@ func _cue_preview(pv: Control, it: Dictionary, center: Vector2, clen: float, ang
 		sn.t = fxn
 		fxn.draw_set_transform(butt)
 		FxScript.draw(sn, FxScript.Sink.new(), kind, fx_t, ang, fxs)
+		sn.flush()
 	var fda := func():
 		var sa := FxScript.Sink.new()
 		sa.t = fxa
 		fxa.draw_set_transform(butt)
 		FxScript.draw(FxScript.Sink.new(), sa, kind, fx_t, ang, fxs)
+		sa.flush()
 	fxn.draw.connect(fdn)
 	fxa.draw.connect(fda)
 	pv.add_child(fxn)

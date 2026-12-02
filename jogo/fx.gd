@@ -4,23 +4,66 @@ extends RefCounted
 
 
 class Sink:
+	# junta tudo que o efeito desenha num ÚNICO comando para a GPU (chame flush() no fim).
+	# Antes cada bolinha/linha era um comando separado e isso pesava no celular.
 	var t: CanvasItem = null
+	var _p := PackedVector2Array()
+	var _c := PackedColorArray()
+	var _i := PackedInt32Array()
+
+	func _quad(a: Vector2, b: Vector2, col: Color, w: float) -> void:
+		var d := b - a
+		var l := d.length()
+		if l < 0.0001:
+			return
+		var nn := Vector2(-d.y, d.x) / l * (w * 0.5)
+		var o := _p.size()
+		_p.append_array([a + nn, b + nn, b - nn, a - nn])
+		_c.append_array([col, col, col, col])
+		_i.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
 
 	func draw_circle(c: Vector2, r: float, col: Color) -> void:
-		if t != null:
-			t.draw_circle(c, r, col)
+		if t == null or r <= 0.0:
+			return
+		var seg := clampi(int(r * 1.2), 8, 28)
+		var o := _p.size()
+		_p.append(c)
+		_c.append(col)
+		for k in seg:
+			_p.append(c + Vector2.from_angle(TAU * float(k) / float(seg)) * r)
+			_c.append(col)
+		for k in seg:
+			_i.append_array([o, o + 1 + k, o + 1 + (k + 1) % seg])
 
 	func draw_line(a: Vector2, b: Vector2, col: Color, w: float = 1.0) -> void:
 		if t != null:
-			t.draw_line(a, b, col, w)
+			_quad(a, b, col, w)
 
 	func draw_polyline(p: PackedVector2Array, col: Color, w: float = 1.0) -> void:
 		if t != null:
-			t.draw_polyline(p, col, w)
+			for k in p.size() - 1:
+				_quad(p[k], p[k + 1], col, w)
 
 	func draw_colored_polygon(p: PackedVector2Array, col: Color) -> void:
-		if t != null:
-			t.draw_colored_polygon(p, col)
+		if t == null or p.size() < 3:
+			return
+		# triangula aqui (aceita a lua/forma côncava sem o erro "triangulation failed" a cada quadro)
+		var tri := Geometry2D.triangulate_polygon(p)
+		if tri.is_empty():
+			return
+		var o := _p.size()
+		_p.append_array(p)
+		for k in p.size():
+			_c.append(col)
+		for k in tri:
+			_i.append(o + k)
+
+	func flush() -> void:
+		if t != null and not _i.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(t.get_canvas_item(), _i, _p, _c)
+		_p = PackedVector2Array()
+		_c = PackedColorArray()
+		_i = PackedInt32Array()
 
 	func draw_text(p: Vector2, s: String, size: int, col: Color) -> void:
 		if t != null:
@@ -29,8 +72,13 @@ class Sink:
 			t.draw_string(fnt, p + Vector2(-30, size * 0.35), s, HORIZONTAL_ALIGNMENT_CENTER, 60, size, col)
 
 	func draw_arc(c: Vector2, r: float, a0: float, a1: float, n: int, col: Color, w: float = 1.0) -> void:
-		if t != null:
-			t.draw_arc(c, r, a0, a1, n, col, w)
+		if t == null or n < 1:
+			return
+		var prev := c + Vector2.from_angle(a0) * r
+		for k in range(1, n + 1):
+			var q := c + Vector2.from_angle(lerpf(a0, a1, float(k) / float(n))) * r
+			_quad(prev, q, col, w)
+			prev = q
 
 
 static func hsh(x: float) -> float:

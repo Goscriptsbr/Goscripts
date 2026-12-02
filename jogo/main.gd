@@ -356,8 +356,12 @@ var edge_node: CanvasItem
 var pv_felt := {}  # usados só ao desenhar a miniatura da loja/inventário/troca
 var pv_rail := {}
 var pv_boost := 1.0
+# avisos (Boa!, Falta...): no pano logo abaixo da caçapa do meio, não em cima dela
+const MSG_Y := 172.0
 var tray: Array = []  # bolas encaçapadas na ordem em que caíram (canaleta do lado da mesa)
 var tray_y := {}
+var tray_v := {}
+var _tray_ms := 0
 var ball_layer: Node2D
 var overlay: Node2D
 var ball_shader: Shader
@@ -424,6 +428,10 @@ func _ready() -> void:
 	edge_node = Node2D.new()
 	add_child(edge_node)
 	edge_node.draw.connect(_draw_edge_fx)
+	_edge_real = edge_node
+	var em := ShaderMaterial.new()
+	em.shader = load("res://shaders/edge_fx.gdshader")
+	edge_node.material = em
 	# tabelas, caçapas, enfeites e marcações: também desenhados uma vez numa textura (2x)
 	rails_vp = SubViewport.new()
 	rails_vp.size = Vector2i(RAILS_TEX.x * 2, RAILS_TEX.y * 2)
@@ -4157,9 +4165,14 @@ func _process(delta: float) -> void:
 		low_perf = false
 	var fx_div := 4 if low_perf else 2
 	if edge_node != null:
-		edge_node.visible = edge_mode() != ""
-		if edge_node.visible and _fx_frame % fx_div == 0:  # luz da borda a 30 quadros/s já fica lisa
-			edge_node.queue_redraw()
+		var em_s := edge_mode()
+		edge_node.visible = em_s != ""
+		if edge_node.visible:
+			# a geometria só é refeita quando troca a borda; a animação é toda na GPU (custo ~zero na CPU)
+			if em_s != _edge_built:
+				(edge_node.material as ShaderMaterial).set_shader_parameter("mode", maxi(0, EDGE_MODES.find(em_s)))
+				edge_node.queue_redraw()
+			(edge_node.material as ShaderMaterial).set_shader_parameter("t", fmod(fx_t, 600.0))
 	if felt_fx != null and str(felt_def().get("anim", "")) != "":
 		# durante a partida a animação fica bem fraquinha (para não atrapalhar a mira); forte só no menu
 		var on_fx: bool = bool(save.get("table_fx", true))
@@ -4168,7 +4181,9 @@ func _process(delta: float) -> void:
 		felt_fx.visible = felt_fx.modulate.a > 0.01
 		if felt_fx.visible and (st == St.MENU or _fx_frame % fx_div == 0):  # na partida, 30 quadros/s bastam (fica bem fraquinha)
 			felt_fx.queue_redraw()
-	hud.queue_redraw()
+	# placar de cima: com as bolas rolando nada muda rápido ali, então 30 quadros/s (15 em celular fraco)
+	if st != St.ROLL or _fx_frame % fx_div == 0:
+		hud.queue_redraw()
 
 
 # ---------------------------------------------------------------- desenho
@@ -4497,6 +4512,9 @@ func _draw_edge_fx() -> void:
 		[Vector2(438, H), Vector2(64, H)], [Vector2(-64, H), Vector2(-438, H)],
 		[Vector2(-W, 190), Vector2(-W, -190)],
 	]
+	if c == _edge_real and pv_boost <= 1.0:
+		_draw_edge_static(c, segs, mode_e)
+		return
 	if mode_e == "natal":
 		_draw_xmas_lights(c, segs)
 		return
@@ -4543,11 +4561,61 @@ func _draw_edge_fx() -> void:
 	tb_flush(c)
 
 
+# luz das bordas NA PARTIDA: monta a fita uma vez só e quem anima é o shader (edge_fx.gdshader)
+const EDGE_MODES := ["rainbow", "neon", "fire", "ice", "gold", "electric", "natal"]
+var _edge_real: CanvasItem
+var _edge_built := ""
+
+
+func _draw_edge_static(c: CanvasItem, segs: Array, mode_e: String) -> void:
+	_edge_built = mode_e
+	if mode_e == "natal":
+		var idx := 0
+		var step := 34.0
+		var pal := [Color("ff3b3b"), Color("ffd34a"), Color("3bd16f"), Color("3bb0ff"), Color("ff6ad5")]
+		for sg in segs:
+			var a0: Vector2 = sg[0]
+			var a1: Vector2 = sg[1]
+			var ln := a0.distance_to(a1)
+			var dir := (a1 - a0) / ln
+			var n := int(ln / step)
+			var prev := a0
+			for k in n + 1:
+				var p := a0 + dir * (float(k) * ln / maxf(1.0, float(n)))
+				_tb_uv = Vector2(idx, 0)
+				tb_line(prev, p, Color.WHITE, 2.0)
+				prev = p
+				var pc: Color = pal[idx % pal.size()]
+				_tb_uv = Vector2(idx, 1)
+				tb_circle(p, 9.0, pc, 14)
+				_tb_uv = Vector2(idx, 2)
+				tb_circle(p, 4.2, pc, 10)
+				_tb_uv = Vector2(idx, 3)
+				tb_circle(p - Vector2(1.2, 1.2), 1.4, Color.WHITE, 6)
+				idx += 1
+		tb_flush(c)
+		return
+	var dist := 0.0
+	for sg in segs:
+		var a0: Vector2 = sg[0]
+		var a1: Vector2 = sg[1]
+		var ln := a0.distance_to(a1)
+		var n := int(ln / 10.0)
+		for lay in 3:
+			for k in n:
+				_tb_uv = Vector2(dist + ln * float(k) / n, lay)
+				tb_line(a0.lerp(a1, float(k) / n), a0.lerp(a1, float(k + 1) / n), Color.WHITE, [13.0, 7.0, 2.6][lay])
+		dist += ln
+	tb_flush(c)
+
+
 # ---- desenho em lote: junta centenas de linhas/bolinhas num ÚNICO comando para a GPU
 # (a fita de luz das bordas fazia ~290 chamadas de desenho por quadro; no celular fraco isso derrubava o FPS)
 var _tb_p := PackedVector2Array()
 var _tb_c := PackedColorArray()
 var _tb_i := PackedInt32Array()
+var _tb_u := PackedVector2Array()
+var _tb_uv := Vector2.ZERO  # dado extra por vértice (usado pela luz das bordas na GPU)
 
 
 func tb_line(a: Vector2, b: Vector2, col: Color, w: float) -> void:
@@ -4563,6 +4631,7 @@ func tb_line(a: Vector2, b: Vector2, col: Color, w: float) -> void:
 	_tb_p.append(a - nn)
 	for k in 4:
 		_tb_c.append(col)
+		_tb_u.append(_tb_uv)
 	_tb_i.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
 
 
@@ -4570,9 +4639,11 @@ func tb_circle(p: Vector2, r: float, col: Color, seg: int = 12) -> void:
 	var o := _tb_p.size()
 	_tb_p.append(p)
 	_tb_c.append(col)
+	_tb_u.append(_tb_uv)
 	for k in seg:
 		_tb_p.append(p + Vector2.from_angle(TAU * float(k) / float(seg)) * r)
 		_tb_c.append(col)
+		_tb_u.append(_tb_uv)
 	for k in seg:
 		_tb_i.append_array([o, o + 1 + k, o + 1 + (k + 1) % seg])
 
@@ -4583,6 +4654,7 @@ func tb_poly(pts: PackedVector2Array, col: Color) -> void:
 	for q in pts:
 		_tb_p.append(q)
 		_tb_c.append(col)
+		_tb_u.append(_tb_uv)
 	for k in range(1, pts.size() - 1):
 		_tb_i.append_array([o, o + k, o + k + 1])
 
@@ -4592,6 +4664,7 @@ func tb_rect(r: Rect2, col: Color) -> void:
 	_tb_p.append_array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 	for k in 4:
 		_tb_c.append(col)
+		_tb_u.append(_tb_uv)
 	_tb_i.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
 
 
@@ -4603,12 +4676,16 @@ func tb_ring(p: Vector2, r: float, col: Color, w: float, seg: int = 12, ysc: flo
 			_tb_p.append(p + Vector2(d.x, d.y * ysc) * (r + w * 0.5))
 			_tb_p.append(p + Vector2(d.x, d.y * ysc) * (r - w * 0.5))
 			_tb_c.append(col)
+			_tb_u.append(_tb_uv)
 			_tb_c.append(col)
+			_tb_u.append(_tb_uv)
 			continue
 		_tb_p.append(p + d * (r + w * 0.5))
 		_tb_p.append(p + d * (r - w * 0.5))
 		_tb_c.append(col)
+		_tb_u.append(_tb_uv)
 		_tb_c.append(col)
+		_tb_u.append(_tb_uv)
 	for k in seg:
 		var i0 := o + k * 2
 		var i1 := o + ((k + 1) % seg) * 2
@@ -4617,10 +4694,12 @@ func tb_ring(p: Vector2, r: float, col: Color, w: float, seg: int = 12, ysc: flo
 
 func tb_flush(c: CanvasItem) -> void:
 	if not _tb_i.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(), _tb_i, _tb_p, _tb_c)
+		RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(), _tb_i, _tb_p, _tb_c, _tb_u)
 	_tb_p = PackedVector2Array()
 	_tb_c = PackedColorArray()
 	_tb_i = PackedInt32Array()
+	_tb_u = PackedVector2Array()
+	_tb_uv = Vector2.ZERO
 
 
 # pisca-pisca: fio verde com lâmpadas coloridas que acendem em sequência
@@ -4799,6 +4878,8 @@ func _draw_cue_fx(additive: bool) -> void:
 	else:
 		sn.t = cue_fx_n
 	FxScript.draw(sn, sa, kind, fx_t, cue_s.rotation, 1.0)
+	sn.flush()
+	sa.flush()
 
 
 func update_cue() -> void:
@@ -4972,8 +5053,12 @@ func _draw_tray() -> void:
 	if st == St.MENU or st == St.REPLAY:
 		tray.clear()
 		tray_y.clear()
+		tray_v.clear()
 		return
-	var dt := get_process_delta_time()
+	# o placar pode ser redesenhado a 30/15 quadros: usa o tempo real desde o último desenho
+	var now := Time.get_ticks_msec()
+	var dt := clampf(float(now - _tray_ms) / 1000.0, 0.0, 0.1)
+	_tray_ms = now
 	var gone := {}
 	for b in balls:
 		if b.n != 0 and not b.on:
@@ -4984,45 +5069,98 @@ func _draw_tray() -> void:
 		if not gone.has(n):
 			tray.erase(n)
 			tray_y.erase(n)
+			tray_v.erase(n)
 	var s := scale.x
 	var wr := position.x + 552.0 * s
 	var bl := vw - 96.0
 	var gap := bl - wr
 	if gap < 30.0:
 		return
-	var tw := minf(30.0, gap - 8.0)
-	var r := tw * 0.5 - 3.0
+	var tw := minf(34.0, gap - 8.0)
+	var r := tw * 0.5 - 4.0
 	var cx := (wr + bl) * 0.5
 	var top := 150.0
-	var bot := 600.0
+	var bot := 596.0
 	var rect := Rect2(cx - tw * 0.5, top, tw, bot - top)
-	# tubo de vidro escuro com aro de metal
-	hud.draw_style_box(ui.sbox(Color(0, 0, 0, 0.45), int(tw * 0.5) + 3), rect.grow(4).grow_individual(0, 0, 0, 2))
-	hud.draw_style_box(ui.sbox(Color(0.05, 0.06, 0.08, 0.92), int(tw * 0.5), Color("aab1bb"), 2, 0), rect)
+	var rad := int(tw * 0.5)
+	# canaleta: sombra, aro metálico escovado, vidro escuro com brilho lateral
+	hud.draw_style_box(ui.sbox(Color(0, 0, 0, 0.5), rad + 5), rect.grow(5).grow_individual(0, 0, 0, 3))
+	var frame: StyleBoxFlat = ui.sbox(Color("1a1f27"), rad + 3, Color("d7dde5"), 2, 0)
+	hud.draw_style_box(frame, rect.grow(3))
+	hud.draw_style_box(ui.sbox(Color("05070b"), rad), rect)
+	# vidro: degradê (mais claro no meio) para parecer um tubo redondo
+	var ix := rect.position.x + 3.0
+	var iw := tw - 6.0
+	var gy0 := top + rad
+	var gy1 := bot - rad
+	hud.draw_polygon(PackedVector2Array([Vector2(ix, gy0), Vector2(ix + iw * 0.5, gy0), Vector2(ix + iw * 0.5, gy1), Vector2(ix, gy1)]),
+		PackedColorArray([Color(0.1, 0.13, 0.18, 0.9), Color(0.16, 0.2, 0.27, 0.6), Color(0.16, 0.2, 0.27, 0.6), Color(0.1, 0.13, 0.18, 0.9)]))
+	hud.draw_polygon(PackedVector2Array([Vector2(ix + iw * 0.5, gy0), Vector2(ix + iw, gy0), Vector2(ix + iw, gy1), Vector2(ix + iw * 0.5, gy1)]),
+		PackedColorArray([Color(0.16, 0.2, 0.27, 0.6), Color(0.02, 0.03, 0.05, 0.95), Color(0.02, 0.03, 0.05, 0.95), Color(0.16, 0.2, 0.27, 0.6)]))
+	# boca de caçapa no alto (de onde as bolas descem), com aro prateado
+	var mc := Vector2(cx, top + 2.0)
+	hud.draw_circle(mc, tw * 0.5 + 6.0, Color(0, 0, 0, 0.45))
+	hud.draw_circle(mc, tw * 0.5 + 4.0, Color("c3cad3"))
+	hud.draw_circle(mc, tw * 0.5 + 1.5, Color("6c7480"))
+	hud.draw_circle(mc, tw * 0.5 - 1.0, Color("030405"))
+	hud.draw_arc(mc, tw * 0.5 + 3.0, PI * 1.1, PI * 1.9, 12, Color(1, 1, 1, 0.55), 1.5)
+	# bolas: caem com gravidade, quicam ao chegar e o número gira enquanto rolam
 	for i in tray.size():
 		var n: int = tray[i]
-		var ty := bot - 3.0 - r - float(i) * (r * 2.0 + 1.5)
+		var ty := bot - 4.0 - r - float(i) * (r * 2.0 + 1.0)
 		var cy: float = tray_y.get(n, top + r)
-		cy = minf(ty, cy + dt * 700.0)
+		var v: float = tray_v.get(n, 0.0)
+		if cy < ty or absf(v) > 0.0:
+			v += 2200.0 * dt
+			cy += v * dt
+			if cy >= ty:
+				cy = ty
+				v = -v * 0.32 if v > 160.0 else 0.0
+				if v != 0.0 and absf(v) > 120.0:
+					play("hit", 0.18)
 		tray_y[n] = cy
-		_tray_ball(Vector2(cx, cy), r, n)
+		tray_v[n] = v
+		_tray_ball(Vector2(cx, cy), r, n, cy / r)
 	# reflexo do vidro por cima das bolas
-	hud.draw_line(Vector2(rect.position.x + 5, top + 12), Vector2(rect.position.x + 5, bot - 12), Color(1, 1, 1, 0.13), 3.0)
+	hud.draw_line(Vector2(rect.position.x + 6, top + 16), Vector2(rect.position.x + 6, bot - 14), Color(1, 1, 1, 0.16), 2.5)
+	hud.draw_line(Vector2(rect.end.x - 6, top + 30), Vector2(rect.end.x - 6, bot - 30), Color(1, 1, 1, 0.05), 1.5)
+	# contador embaixo
+	var ctxt := "%d/15" % tray.size() if mode != Mode.TRAIN else str(tray.size())
+	var cr := Rect2(cx - 26, bot + 8, 52, 22)
+	hud.draw_style_box(ui.sbox(Color(0.04, 0.06, 0.1, 0.9), 11, Color(1, 1, 1, 0.18), 1, 0), cr)
+	hud.draw_string(font, Vector2(cr.position.x, cr.position.y + 16), ctxt, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x, 14, Color(1, 1, 1, 0.85))
 
 
-func _tray_ball(c: Vector2, r: float, n: int) -> void:
+func _tray_ball(c: Vector2, r: float, n: int, rot: float = 0.0) -> void:
 	var col: Color = BALL_COL[n if n <= 8 else n - 8]
-	var white := Color(0.96, 0.95, 0.9)
-	hud.draw_circle(c + Vector2(0, 1.5), r, Color(0, 0, 0, 0.4))
+	var white := Color(0.97, 0.96, 0.91)
+	hud.draw_circle(c + Vector2(0.8, 2.0), r, Color(0, 0, 0, 0.45))
 	if n > 8:
 		hud.draw_circle(c, r, white)
-		hud.draw_rect(Rect2(c.x - r * 0.92, c.y - r * 0.45, r * 1.84, r * 0.9), col, true)
+		# faixa da listrada recortada no formato da bola
+		var band := PackedVector2Array()
+		var hb := r * 0.5
+		var steps := 10
+		for k in steps + 1:
+			var yy := lerpf(-hb, hb, float(k) / steps)
+			band.append(c + Vector2(sqrt(maxf(0.0, r * r - yy * yy)), yy))
+		for k in steps + 1:
+			var yy := lerpf(hb, -hb, float(k) / steps)
+			band.append(c + Vector2(-sqrt(maxf(0.0, r * r - yy * yy)), yy))
+		hud.draw_colored_polygon(band, col)
 	else:
 		hud.draw_circle(c, r, col)
-	hud.draw_circle(c, r * 0.48, white)
-	hud.draw_string(font, c + Vector2(-r, r * 0.3), str(n), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 0.78), Color(0.05, 0.05, 0.05))
-	hud.draw_arc(c, r, 0, TAU, 20, Color(0, 0, 0, 0.5), 1.2)
-	hud.draw_circle(c + Vector2(-r * 0.35, -r * 0.4), r * 0.25, Color(1, 1, 1, 0.45))
+	# volume: sombra na parte de baixo e brilho em cima
+	hud.draw_arc(c, r * 0.8, PI * 0.05, PI * 0.95, 14, Color(0, 0, 0, 0.22), r * 0.4)
+	# número girando
+	var nc := c + Vector2(sin(rot), -cos(rot) * 0.15) * r * 0.25
+	hud.draw_circle(nc, r * 0.5, white)
+	hud.draw_set_transform(nc, sin(rot) * 0.6, Vector2.ONE)
+	hud.draw_string(font, Vector2(-r, r * 0.28), str(n), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 0.8), Color(0.05, 0.05, 0.05))
+	hud.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	hud.draw_arc(c, r, 0, TAU, 24, Color(0, 0, 0, 0.55), 1.2)
+	hud.draw_circle(c + Vector2(-r * 0.36, -r * 0.42), r * 0.28, Color(1, 1, 1, 0.5))
+	hud.draw_circle(c + Vector2(-r * 0.42, -r * 0.48), r * 0.12, Color(1, 1, 1, 0.8))
 
 
 func mini_ball(c: Vector2, n: int, alpha: float) -> void:
@@ -5103,13 +5241,13 @@ func _draw_hud() -> void:
 				_turn_banner(vtxt, vsub, vcol, cx, al)
 	var net_pause: bool = mode == Mode.ONLINE and st != St.OVER and (self_away or opp_away_t > 0.0)
 	if msg_t > 0.0 and st != St.OVER and not net_pause:
-		hud_card(msg, cx, 104, msg_kind(msg), clampf(msg_t * 3.0, 0.0, 1.0))
+		hud_card(msg, cx, MSG_Y, msg_kind(msg), clampf(msg_t * 3.0, 0.0, 1.0))
 	if net_pause:
 		# partida pausada: aviso pequeno no alto (no lugar das mensagens), sem tampar a mesa
 		if self_away:
-			hud_card("PARTIDA PAUSADA  •  Sua internet caiu, voltando... %ds" % maxi(0, NET_AWAY_S - int(net.away_t)), cx, 104, "err", 1.0, 20)
+			hud_card("PARTIDA PAUSADA  •  Sua internet caiu, voltando... %ds" % maxi(0, NET_AWAY_S - int(net.away_t)), cx, MSG_Y, "err", 1.0, 20)
 		else:
-			hud_card("PARTIDA PAUSADA  •  %s caiu da conexão  •  %ds" % [opp_away_name, int(ceil(opp_away_t))], cx, 104, "warn", 1.0, 20)
+			hud_card("PARTIDA PAUSADA  •  %s caiu da conexão  •  %ds" % [opp_away_name, int(ceil(opp_away_t))], cx, MSG_Y, "warn", 1.0, 20)
 	if mode == Mode.ONLINE and net_wait_t > 3.0 and st == St.ROLL:
 		# a tacada já parou aqui, mas o resultado vem do anfitrião: deixa claro que é a conexão dele
 		var hn: String = str(seat_names[0]) if net4 and seat_names.size() > 0 else str(players[0])
