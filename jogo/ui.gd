@@ -7422,78 +7422,283 @@ func rank_delta(d: int, up: bool) -> void:
 
 
 # escolha rápida do online em 2 passos: primeiro o jogo (sinuca/truco), depois 1x1 ou 2x2 (já busca no mundo)
+# visual de "seleção de modo" de jogo profissional: cartões grandes com arte, passo 1/2, contador online e X para fechar
 func open_online_pick(g: String = "") -> void:
 	game.play("click", 0.6)
-	var vb := _modal_box("JOGAR ONLINE" if g == "" else ("SINUCA ONLINE" if g == "sinuca" else "TRUCO ONLINE"))
-	vb.add_child(mk_lbl("Qual jogo?" if g == "" else "Como você quer jogar? Já começamos a buscar no mundo todo", 18, Color(1, 1, 1, 0.75), 3))
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	vb.add_child(row)
+	close_modal()
+	modal_layer = Control.new()
+	modal_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(modal_layer)
+	var dimr := ColorRect.new()
+	dimr.color = Color(0.0, 0.01, 0.03, 0.78)
+	dimr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dimr.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			close_modal())
+	modal_layer.add_child(dimr)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modal_layer.add_child(cc)
+	var W := 860.0
+	var H := 470.0 if g == "" else 524.0
+	var p := Control.new()
+	p.custom_minimum_size = Vector2(W, H)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	cc.add_child(p)
+	var acc := Color("4aa3ff") if g == "" else (Color("2fbf71") if g == "sinuca" else Color("e5484d"))
+	var f: Font = ThemeDB.fallback_font
+	var on_n: int = game.net.online_n if game.net != null else 0
+	# fundo: vidro escuro com degradê, linha de destaque no topo e brilho suave
+	p.draw.connect(func():
+		var r := Rect2(Vector2.ZERO, p.size)
+		var sh := sbox(Color(0, 0, 0, 0.0), 28)
+		sh.shadow_color = Color(0, 0, 0, 0.6)
+		sh.shadow_size = 30
+		p.draw_style_box(sh, r)
+		p.draw_style_box(sbox(Color("0b1220"), 28, Color(1, 1, 1, 0.10), 1, 0), r)
+		p.draw_polygon(PackedVector2Array([Vector2(2, 92), Vector2(r.size.x - 2, 92), Vector2(r.size.x - 2, r.size.y - 40), Vector2(2, r.size.y - 40)]),
+			PackedColorArray([Color(1, 1, 1, 0.025), Color(1, 1, 1, 0.025), Color(0, 0, 0, 0.18), Color(0, 0, 0, 0.18)]))
+		p.draw_circle(Vector2(r.size.x * 0.5, -40), 260, Color(acc.r, acc.g, acc.b, 0.06))
+		p.draw_style_box(sbox(acc, 2), Rect2(r.size.x * 0.5 - 70, 0, 140, 4))
+		p.draw_line(Vector2(30, 92), Vector2(r.size.x - 30, 92), Color(1, 1, 1, 0.07), 1.0)
+		# título e subtítulo
+		var tx := 34.0 if g == "" else 92.0
+		p.draw_string(f, Vector2(tx, 50), "JOGAR ONLINE" if g == "" else ("SINUCA ONLINE" if g == "sinuca" else "TRUCO ONLINE"), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color.WHITE)
+		var stx := ("Escolha o jogo" if g == "" else "Escolha o modo")
+		p.draw_string(f, Vector2(tx, 76), stx, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.55))
+		if on_n > 0:
+			var sw := f.get_string_size(stx, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+			p.draw_circle(Vector2(tx + sw + 18, 70), 4.5, Color("3ddc84"))
+			p.draw_string(f, Vector2(tx + sw + 28, 76), "%d jogando agora" % on_n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("8ff0b6"))
+		# passos 1 → 2
+		var sx := r.size.x - 330.0
+		for k in 2:
+			var done := k == 0 and g != ""
+			var cur_s := (k == 0 and g == "") or (k == 1 and g != "")
+			var c := Vector2(sx + k * 92.0, 46)
+			p.draw_circle(c, 13, acc if cur_s or done else Color(1, 1, 1, 0.10))
+			p.draw_string(f, c + Vector2(-13, 6), "✓" if done else str(k + 1), HORIZONTAL_ALIGNMENT_CENTER, 26, 15, Color.WHITE if cur_s or done else Color(1, 1, 1, 0.45))
+			p.draw_string(f, c + Vector2(19, 6), "JOGO" if k == 0 else "MODO", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.85 if cur_s else 0.4))
+			if k == 0:
+				p.draw_line(c + Vector2(62, 0), c + Vector2(76, 0), Color(1, 1, 1, 0.2), 2.0)
+		# rodapé
+		var foot := "Jogadores reais do mundo todo  •  partidas valem pontos no ranking da temporada" if g == "" else "Se ninguém aparecer em 1 minuto, você joga contra a IA (e a dupla é completada por IA no 2x2)"
+		p.draw_string(f, Vector2(0, r.size.y - 20), foot, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(1, 1, 1, 0.42)))
+	# botão X
+	var xb := Button.new()
+	xb.flat = true
+	xb.focus_mode = Control.FOCUS_NONE
+	for st2 in ["normal", "hover", "pressed", "focus"]:
+		xb.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
+	xb.position = Vector2(W - 64, 22)
+	xb.size = Vector2(46, 46)
+	xb.draw.connect(func():
+		var c := xb.size / 2.0
+		xb.draw_circle(c, 21, Color(1, 1, 1, 0.16 if xb.is_pressed() else 0.07))
+		xb.draw_arc(c, 21, 0, TAU, 32, Color(1, 1, 1, 0.18), 1.5)
+		xb.draw_line(c + Vector2(-7, -7), c + Vector2(7, 7), Color(1, 1, 1, 0.85), 3.0)
+		xb.draw_line(c + Vector2(7, -7), c + Vector2(-7, 7), Color(1, 1, 1, 0.85), 3.0))
+	xb.pressed.connect(close_modal)
+	p.add_child(xb)
+	# voltar (passo 2)
+	if g != "":
+		var bkb := Button.new()
+		bkb.flat = true
+		bkb.focus_mode = Control.FOCUS_NONE
+		for st2 in ["normal", "hover", "pressed", "focus"]:
+			bkb.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
+		bkb.position = Vector2(26, 26)
+		bkb.size = Vector2(50, 50)
+		bkb.draw.connect(func():
+			var c := bkb.size / 2.0
+			bkb.draw_circle(c, 23, Color(1, 1, 1, 0.16 if bkb.is_pressed() else 0.07))
+			bkb.draw_arc(c, 23, 0, TAU, 32, Color(1, 1, 1, 0.18), 1.5)
+			bkb.draw_polyline(PackedVector2Array([c + Vector2(4, -9), c + Vector2(-5, 0), c + Vector2(4, 9)]), Color.WHITE, 3.5))
+		bkb.pressed.connect(func(): open_online_pick(""))
+		p.add_child(bkb)
+	# cartões
 	var opts: Array = []
 	if g == "":
-		opts = [["sinuca", "SINUCA", "8 bolas", Color("1e8a4c"), "res://assets/hero_sinuca.png"], ["truco", "TRUCO", "paulista", Color("a8202c"), "res://assets/hero_truco.png"]]
+		opts = [["sinuca", "SINUCA", "8 bolas  •  1x1 ou 2x2", Color("1e8a4c"), "res://assets/hero_sinuca.png"], ["truco", "TRUCO", "Paulista  •  1x1 ou 2x2", Color("c0303c"), "res://assets/hero_truco.png"]]
 	else:
-		opts = [[false, "1 x 1", "Você contra 1 jogador", Color("1e6a8a"), ""], [true, "2 x 2", "Dupla contra dupla", Color("7a3aa8"), ""]]
-	for opt in opts:
-		var b := Button.new()
-		b.flat = true
-		b.focus_mode = Control.FOCUS_NONE
-		for st2 in ["normal", "hover", "pressed", "focus"]:
-			b.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
-		b.custom_minimum_size = Vector2(300, 200)
+		opts = [[false, "1 x 1", "Você contra um jogador", Color("2b7fd6"), ""], [true, "2 x 2", "Dupla contra dupla", Color("8a4ad6"), ""]]
+	var cw := 380.0
+	var ch := 300.0
+	var gap := 28.0
+	var x0 := (W - cw * 2.0 - gap) / 2.0
+	for i in opts.size():
+		var opt: Array = opts[i]
 		var col: Color = opt[3]
 		var tt: String = opt[1]
 		var sub: String = opt[2]
 		var tex: Texture2D = load(str(opt[4])) if str(opt[4]) != "" else null
 		var four: bool = opt[0] if opt[0] is bool else false
-		b.draw.connect(func():
-			var r := Rect2(Vector2.ZERO, b.size)
-			b.draw_style_box(sbox(col.darkened(0.4), 22, col.lightened(0.35), 3), r)
+		var card := Button.new()
+		card.flat = true
+		card.focus_mode = Control.FOCUS_NONE
+		for st2 in ["normal", "hover", "pressed", "focus"]:
+			card.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
+		card.position = Vector2(x0 + i * (cw + gap), 116)
+		card.size = Vector2(cw, ch)
+		card.pivot_offset = card.size / 2.0
+		p.add_child(card)
+		card.button_down.connect(func(): create_tween().tween_property(card, "scale", Vector2(0.97, 0.97), 0.08))
+		card.button_up.connect(func(): create_tween().tween_property(card, "scale", Vector2.ONE, 0.12))
+		card.mouse_entered.connect(func(): card.queue_redraw())
+		card.mouse_exited.connect(func(): card.queue_redraw())
+		var t0 := Time.get_ticks_msec()
+		card.draw.connect(func():
+			var r := Rect2(Vector2.ZERO, card.size)
+			var hov := card.is_hovered() or card.is_pressed()
+			# brilho atrás do cartão
+			var gl := sbox(Color(0, 0, 0, 0), 24)
+			gl.shadow_color = Color(col.r, col.g, col.b, 0.55 if hov else 0.28)
+			gl.shadow_size = 22 if hov else 14
+			card.draw_style_box(gl, r)
+			card.draw_style_box(sbox(col.darkened(0.55), 24), r)
+			var art := Rect2(0, 0, r.size.x, r.size.y - 92)
 			if tex != null:
-				b.draw_texture_rect(tex, Rect2(6, 6, r.size.x - 12, r.size.y - 70), false, Color(1, 1, 1, 0.9))
+				# arte ocupando o cartão inteiro (cantos de cima arredondados pelo recorte do Panel abaixo)
+				pass
 			else:
-				var n := 2 if four else 1
-				for side in 2:
-					for k in n:
-						var px := r.size.x / 2.0 + (-60.0 if side == 0 else 60.0) + (k - (n - 1) / 2.0) * 34.0
-						var pc := Vector2(px, 70)
-						var pcol := Color("6fb4ff") if side == 0 else Color("ff7a7a")
-						b.draw_circle(pc + Vector2(0, -16), 14, pcol)
-						b.draw_colored_polygon(_arcpoly(pc + Vector2(0, 26), 22), pcol)
-				var f0: Font = ThemeDB.fallback_font
-				b.draw_string(f0, Vector2(0, 84), "VS", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, Color("ffd35a"))
-			b.draw_style_box(sbox(Color(0, 0, 0, 0.55), 18), Rect2(6, r.size.y - 66, r.size.x - 12, 60))
-			var f: Font = ThemeDB.fallback_font
-			b.draw_string(f, Vector2(0, r.size.y - 30), tt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 30, Color.WHITE)
-			b.draw_string(f, Vector2(0, r.size.y - 12), sub, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(1, 1, 1, 0.75)))
+				_draw_mode_art(card, art, col, four)
+			# faixa inferior com título
+			var band := Rect2(0, r.size.y - 92, r.size.x, 92)
+			var bsb := sbox(Color(0.02, 0.03, 0.06, 0.92), 0)
+			bsb.corner_radius_bottom_left = 24
+			bsb.corner_radius_bottom_right = 24
+			card.draw_style_box(bsb, band)
+			card.draw_line(Vector2(0, band.position.y), Vector2(r.size.x, band.position.y), Color(col.r, col.g, col.b, 0.9), 3.0)
+			card.draw_string(f, Vector2(24, band.position.y + 44), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
+			card.draw_string(f, Vector2(24, band.position.y + 72), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 150, 15, Color(1, 1, 1, 0.6))
+			# botão "JOGAR"
+			var pr := Rect2(r.size.x - 124, band.position.y + 24, 104, 44)
+			var pul := 0.5 + 0.5 * sin(float(Time.get_ticks_msec() - t0) / 1000.0 * 3.0 + i)
+			card.draw_style_box(sbox(col.lightened(0.1 + 0.1 * pul), 22), pr)
+			card.draw_string(f, Vector2(pr.position.x, pr.position.y + 29), "JOGAR", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x - 14, 17, Color.WHITE)
+			card.draw_colored_polygon(PackedVector2Array([pr.end - Vector2(24, 28), pr.end - Vector2(24, 16), pr.end - Vector2(15, 22)]), Color.WHITE)
+			# borda
+			card.draw_style_box(sbox(Color(0, 0, 0, 0), 24, Color(col.lightened(0.45).r, col.lightened(0.45).g, col.lightened(0.45).b, 0.95 if hov else 0.55), 3 if hov else 2, 0), r))
+		if tex != null:
+			var clip := Panel.new()
+			clip.add_theme_stylebox_override("panel", _top_round(24))
+			clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+			clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			clip.position = Vector2.ZERO
+			clip.size = Vector2(cw, ch - 92)
+			card.add_child(clip)
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tr.size = clip.size
+			clip.add_child(tr)
+			var shade := Control.new()
+			shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			shade.size = clip.size
+			clip.add_child(shade)
+			shade.draw.connect(func():
+				var sz := shade.size
+				shade.draw_polygon(PackedVector2Array([Vector2(0, sz.y * 0.45), Vector2(sz.x, sz.y * 0.45), Vector2(sz.x, sz.y), Vector2(0, sz.y)]),
+					PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0.02, 0.03, 0.06, 0.85), Color(0.02, 0.03, 0.06, 0.85)])))
+			# chip "AO VIVO"
+			var chip := Control.new()
+			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chip.position = Vector2(16, 16)
+			chip.size = Vector2(110, 30)
+			card.add_child(chip)
+			chip.draw.connect(func():
+				chip.draw_style_box(sbox(Color(0, 0, 0, 0.6), 15, Color(1, 1, 1, 0.15), 1, 0), Rect2(Vector2.ZERO, chip.size))
+				chip.draw_circle(Vector2(16, 15), 5, Color("3ddc84"))
+				chip.draw_string(f, Vector2(28, 21), "AO VIVO", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE))
 		if g == "":
 			var gg: String = opt[0]
-			b.pressed.connect(func(): open_online_pick(gg))
+			card.pressed.connect(func(): open_online_pick(gg))
 		else:
-			b.pressed.connect(func():
+			card.pressed.connect(func():
 				close_modal()
 				game.net_game = g
 				game.net_team = four
 				online_from = "main"
 				show_screen("online")
 				_online_start())
-		row.add_child(b)
-	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 14)
-	vb.add_child(hb)
+	# ação secundária do passo 2: sala com amigos (discreta, como link)
 	if g != "":
-		var bk := mk_btn("◀ VOLTAR", 170, 54, GRAY, 20)
-		bk.pressed.connect(func(): open_online_pick(""))
-		hb.add_child(bk)
-		var lb := mk_btn("CRIAR SALA COM AMIGOS", 320, 54, Color("16897f"), 20)
+		var lb := Button.new()
+		lb.flat = true
+		lb.focus_mode = Control.FOCUS_NONE
+		for st2 in ["normal", "hover", "pressed", "focus"]:
+			lb.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
+		lb.size = Vector2(300, 40)
+		lb.position = Vector2((W - 300) / 2.0, H - 92)
+		lb.draw.connect(func():
+			var r := Rect2(Vector2.ZERO, lb.size)
+			lb.draw_style_box(sbox(Color(1, 1, 1, 0.12 if lb.is_pressed() else 0.04), 20, Color(1, 1, 1, 0.22), 1, 0), r)
+			# ícone de 2 pessoas
+			var ic := Vector2(30, 20)
+			lb.draw_circle(ic + Vector2(-4, -5), 4.5, Color(1, 1, 1, 0.85))
+			lb.draw_circle(ic + Vector2(6, -4), 3.8, Color(1, 1, 1, 0.6))
+			lb.draw_colored_polygon(_arcpoly(ic + Vector2(-4, 9), 8), Color(1, 1, 1, 0.85))
+			lb.draw_string(f, Vector2(50, 26), "Criar sala com amigos", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE))
 		lb.pressed.connect(func():
 			close_modal()
 			game.net_game = g
 			online_from = "main"
 			show_screen("online"))
-		hb.add_child(lb)
-	var cb := mk_btn("FECHAR", 160, 54, GRAY, 20)
-	cb.pressed.connect(close_modal)
-	hb.add_child(cb)
+		p.add_child(lb)
+	# animação suave do botão JOGAR
+	var tk := Timer.new()
+	tk.wait_time = 0.05
+	tk.autostart = true
+	p.add_child(tk)
+	tk.timeout.connect(func():
+		for c in p.get_children():
+			if c is Button:
+				c.queue_redraw())
+	_pop_in(p, dimr)
+
+
+func _top_round(rad: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color.WHITE
+	sb.corner_radius_top_left = rad
+	sb.corner_radius_top_right = rad
+	return sb
+
+
+# arte dos cartões 1x1 / 2x2: mesa vista de cima com os jogadores (avatares) de cada lado e VS no meio
+func _draw_mode_art(c: CanvasItem, art: Rect2, col: Color, four: bool) -> void:
+	var tsb := sbox(col.darkened(0.25), 0)
+	tsb.corner_radius_top_left = 24
+	tsb.corner_radius_top_right = 24
+	c.draw_style_box(tsb, art)
+	var ctr := art.get_center()
+	c.draw_circle(ctr, art.size.y * 0.75, Color(col.lightened(0.3).r, col.lightened(0.3).g, col.lightened(0.3).b, 0.10))
+	c.draw_circle(ctr, art.size.y * 0.45, Color(col.lightened(0.3).r, col.lightened(0.3).g, col.lightened(0.3).b, 0.10))
+	# listras diagonais sutis
+	for k in 14:
+		var x := art.position.x - 120.0 + k * 40.0
+		c.draw_line(Vector2(x, art.end.y), Vector2(x + 120, art.position.y), Color(1, 1, 1, 0.025), 14.0)
+	var n := 2 if four else 1
+	for side in 2:
+		var pcol := Color("6fb4ff") if side == 0 else Color("ff7a7a")
+		for k in n:
+			var px := ctr.x + (-105.0 if side == 0 else 105.0) + (k - (n - 1) / 2.0) * 62.0 * (1 if side == 0 else -1)
+			var pc := Vector2(px, ctr.y + (k - (n - 1) / 2.0) * 10.0)
+			var rr := 30.0 if n == 1 else 25.0
+			c.draw_circle(pc + Vector2(0, 3), rr + 4, Color(0, 0, 0, 0.35))
+			c.draw_circle(pc, rr + 3, pcol)
+			c.draw_circle(pc, rr, Color(0.07, 0.09, 0.14))
+			c.draw_circle(pc + Vector2(0, -rr * 0.28), rr * 0.32, pcol.lightened(0.2))
+			c.draw_colored_polygon(_arcpoly(pc + Vector2(0, rr * 0.62), rr * 0.6), pcol.lightened(0.2))
+	# VS
+	c.draw_circle(ctr, 26, Color(0, 0, 0, 0.45))
+	c.draw_circle(ctr, 23, Color("ffd35a"))
+	c.draw_circle(ctr, 20, Color("1a1306"))
+	c.draw_string(ThemeDB.fallback_font, ctr + Vector2(-23, 8), "VS", HORIZONTAL_ALIGNMENT_CENTER, 46, 20, Color("ffd35a"))
+	# legenda VOCÊ
+	c.draw_string(ThemeDB.fallback_font, Vector2(ctr.x - 105.0 - 60.0, art.end.y - 18), "VOCÊ" if not four else "VOCÊ + PARCEIRO", HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(1, 1, 1, 0.7))
+	c.draw_string(ThemeDB.fallback_font, Vector2(ctr.x + 105.0 - 60.0, art.end.y - 18), "ADVERSÁRIO" if not four else "DUPLA RIVAL", HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(1, 1, 1, 0.7))
