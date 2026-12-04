@@ -157,8 +157,8 @@ func _menu_tour() -> void:
 	await _step("E aqui fica o TRUCO PAULISTA: 1 contra 1 ou 2 contra 2, contra a IA ou com os amigos.", {"spot": _rect_of(r.get("truco")), "hand": "tap"})
 	var top := _rect_of(ui.coin_lbl.get_parent() if ui.coin_lbl != null else null)
 	await _step("Essas são suas MOEDAS. Com elas você compra tacos, mesas e efeitos na loja. Ganha jogando, fazendo missões, na roleta e no prêmio diário.", {"spot": top})
-	await _step("Aqui do lado: AMIGOS (chame para jogar), ROLETA diária, PASSE e MISSÕES. Passe aqui todo dia, que sempre tem prêmio!", {"spot": _rect_of(r.get("rail"))})
-	await _step("E embaixo: LOJA, INVENTÁRIO, PERFIL, RANKING semanal e AJUSTES (onde você cria a senha da sua conta e revê este tutorial).", {"spot": _rect_of(r.get("nav"))})
+	await _step("Aqui em cima: PASSE, MISSÕES, RANKING da temporada, LOJA e INVENTÁRIO. Passe aqui todo dia, que sempre tem prêmio!", {"spot": _rect_of(r.get("rail"))})
+	await _step("E aqui embaixo: AMIGOS (chame para jogar), PERFIL e AJUSTES (onde você cria a senha da sua conta e revê este tutorial). A ROLETA diária fica em MINIJOGOS.", {"spot": _rect_of(r.get("nav"))})
 	await _step("Agora a parte boa: vamos para a mesa aprender a jogar sinuca!", {"btn": "BORA PRA MESA!", "mood": "party"})
 
 

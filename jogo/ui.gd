@@ -18,6 +18,14 @@ var shop_row: HBoxContainer
 var shop_scroll: ScrollContainer
 var fx_nodes: Array = []
 var fx_t := 0.0
+var mini  # central de minijogos (mini.gd)
+var main_tiles: HBoxContainer
+var main_cards: HBoxContainer
+var offers_layer: Control
+var offers_panel: Control
+var offer_card: Button
+var top_pf: Control
+var top_gpn: Control
 var drag_id := -1
 var drag_moved := 0.0
 var swallow_click := false
@@ -31,9 +39,9 @@ var rule_cards: Array = []
 var rule_online_box: Control
 var lobby_info: HBoxContainer   # [ {"r": regra, "b": Button} ] (tela da sinuca e tela online)
 const RULE_INFO := {
-	"classic": ["CLÁSSICA", "Regra oficial da bola 8: lisas ou listradas e depois a preta", "8"],
+	"classic": ["CLÁSSICA", "Regra oficial da bola 8: lisas ou listradas, depois a preta  •  após o toque, alguma bola tem que cair ou bater na tabela", "8"],
 	"bar": ["REGRA DE BAR", "Matou bola do outro, passa a vez  •  falta dá 2 tacadas  •  preta + bola do outro = chance", "🍺"],
-	"cantada": ["BOLA CANTADA", "Na hora da preta, toque na caçapa: ela tem que cair exatamente lá", "🎯"],
+	"cantada": ["BOLA CANTADA", "Na hora da preta, toque na caçapa: ela tem que cair exatamente lá  •  após o toque, alguma bola cai ou bate na tabela", "🎯"],
 }
 var diff_desc: Label
 var inv_sub := "cue"
@@ -215,6 +223,8 @@ func build() -> void:
 	_build_truco_menu()
 	_build_amigos()
 	_build_roleta()
+	mini = load("res://mini.gd").new()
+	mini.setup(self)
 	_build_passe()
 	_build_missoes()
 	_build_perfil()
@@ -360,6 +370,7 @@ func _build_topbar() -> void:
 	pf.add_theme_stylebox_override("panel", sbox(NAVY, 40, Color(1, 1, 1, 0.25), 2, 6))
 	pf.position = Vector2(16, 14)
 	topbar.add_child(pf)
+	top_pf = pf
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	pf.add_child(margin(hb, 8))
@@ -417,6 +428,7 @@ func _build_topbar() -> void:
 	gpn.position = Vector2(-450, 22)
 	gpn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	topbar.add_child(gpn)
+	top_gpn = gpn
 	var hb3 := HBoxContainer.new()
 	hb3.add_theme_constant_override("separation", 8)
 	gpn.add_child(margin(hb3, 8))
@@ -471,7 +483,7 @@ func refresh_top() -> void:
 		name_lbl.text = game.my_name()
 	grana_lbl.text = str(int(s.get("grana", 0)))
 	if spin_top_btn != null:
-		_set_badge(spin_top_btn, "!" if game.can_spin() else "")
+		_set_badge(spin_top_btn, "!" if (mini != null and mini.any_free()) or game.can_spin() else "")
 		var nin: int = game.save.get("f_in", []).size() + unread_total()
 		_set_badge(fr_btn, str(nin) if nin > 0 else "")
 		var pp: int = game.pass_pending()
@@ -768,8 +780,9 @@ func _build_main() -> void:
 			var r := (0.025 + 0.05 * h3) * sz.y
 			var a := (0.5 + 0.5 * sin(fx_t * 0.8 + fi * 2.0)) * 0.10
 			var col := Color(1.0, 0.75, 0.3) if h4 < 0.6 else Color(0.3, 0.9, 0.8)
-			bok.draw_circle(p, r, Color(col.r, col.g, col.b, a * 0.5))
-			bok.draw_circle(p, r * 0.75, Color(col.r, col.g, col.b, a * 0.6)))
+			game.tb_circle(p, r, Color(col.r, col.g, col.b, a * 0.5), 24)
+			game.tb_circle(p, r * 0.75, Color(col.r, col.g, col.b, a * 0.6), 20)
+		game.tb_flush(bok))
 	s.add_child(bok)
 	hero_nodes.append(bok)
 	# faixa escura do topo (cabeçalho como em jogo profissional) com filete dourado
@@ -803,10 +816,11 @@ func _build_main() -> void:
 			var y := fposmod(h2 + fx_t * sp, 1.0) * (sz.y + 20.0) - 10.0
 			var x := h1 * sz.x + sin(fx_t * 0.8 + fi) * 14.0
 			var r := 1.4 + 2.4 * fposmod(sin(fi * 5.1) * 4375.5, 1.0)
-			snow.draw_circle(Vector2(x, y), r, Color(1, 1, 1, 0.75)))
+			game.tb_circle(Vector2(x, y), r, Color(1, 1, 1, 0.75), 8)
+		game.tb_flush(snow))
 	s.add_child(snow)
 	hero_nodes.append(snow)
-	var shift := -(CARD_W + 40.0 - RAIL_W) / 2.0
+	var shift := 0.0
 	# logo
 	var tt := Control.new()
 	tt.custom_minimum_size = Vector2(600, 118)
@@ -849,8 +863,10 @@ func _build_main() -> void:
 	tt.anchor_bottom = 0.0
 	tt.offset_left = -300 + shift
 	tt.offset_right = 300 + shift
-	tt.offset_top = 84
-	tt.offset_bottom = 84 + 118
+	tt.offset_top = 104
+	tt.offset_bottom = 104 + 118
+	tt.pivot_offset = Vector2(300, 0)
+	tt.scale = Vector2(0.84, 0.84)
 	online_pill = Control.new()
 	online_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	online_pill.custom_minimum_size = Vector2(240, 26)
@@ -875,105 +891,103 @@ func _build_main() -> void:
 	online_pill.offset_right = 120 + shift
 	online_pill.offset_top = 210
 	online_pill.offset_bottom = 236
-	# cartões dos jogos
+	online_pill.visible = false  # o contador agora fica no cartão ONLINE
+	# ---- MENU NOVO (organizado como jogo grande): em cima a barra com PASSE, MISSÕES, RANKING, LOJA e
+	# INVENTÁRIO; no meio só os cartões grandes do que é JOGAR; embaixo AMIGOS e AJUSTES.
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override("separation", 6)
+	tiles.alignment = BoxContainer.ALIGNMENT_CENTER
+	s.add_child(tiles)
+	main_tiles = tiles
+	tut_refs["rail"] = tiles
+	pass_top_btn = top_tile("PASSE", "ticket", [Color("2ec4b0"), Color("13786c")])
+	pass_top_btn.pressed.connect(show_screen.bind("passe"))
+	tiles.add_child(pass_top_btn)
+	mis_btn = top_tile("MISSÕES", "target", [Color("ff8a3d"), Color("b34a0c")])
+	mis_btn.pressed.connect(show_screen.bind("missoes"))
+	tiles.add_child(mis_btn)
+	var rk := top_tile("RANKING", "stats", [Color("c084ff"), Color("7a2fc0")])
+	rk.pressed.connect(show_screen.bind("ranking"))
+	tiles.add_child(rk)
+	var sh := top_tile("LOJA", "shop", [Color("f6c945"), Color("c98a12")])
+	sh.pressed.connect(show_screen.bind("shop"))
+	tiles.add_child(sh)
+	var iv := top_tile("INVENTÁRIO", "inv", [Color("ff9a4a"), Color("c2541a")])
+	iv.pressed.connect(show_screen.bind("inv"))
+	tiles.add_child(iv)
+	# cartões grandes
 	var hr := HBoxContainer.new()
-	hr.add_theme_constant_override("separation", 26)
+	hr.add_theme_constant_override("separation", 18)
+	hr.alignment = BoxContainer.ALIGNMENT_CENTER
 	s.add_child(hr)
-	var h1 := hero_btn("SINUCA", "8 bolas  •  IA, 2 jogadores e online", "res://assets/hero_sinuca.png", Color("3ddc84"))
+	main_cards = hr
+	var tex_s: Texture2D = load("res://assets/hero_sinuca.png")
+	var tex_t: Texture2D = load("res://assets/hero_truco.png")
+	var h1 := menu_card("SINUCA", "8 bolas  •  IA e 2 jogadores", Color("2fbf71"), func(c: Control, r: Rect2): _art_tex(c, r, tex_s))
 	h1.pressed.connect(show_screen.bind("play"))
 	hr.add_child(h1)
 	tut_refs["sinuca"] = h1
-	var h2 := hero_btn("TRUCO", "paulista  •  1x1, 2x2 e online", "res://assets/hero_truco.png", Color("ff7a7a"))
+	var h2 := menu_card("TRUCO", "paulista  •  1x1 e 2x2", Color("e5484d"), func(c: Control, r: Rect2): _art_tex(c, r, tex_t))
 	h2.pressed.connect(show_screen.bind("truco"))
 	hr.add_child(h2)
 	tut_refs["truco"] = h2
-	hr.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-	hr.offset_left += shift
-	hr.offset_right += shift
-	hr.offset_top += 18
-	hr.offset_bottom += 18
-	# faixa grande do online: buscar jogadores no mundo (1x1/2x2) ou criar sala com amigos
-	var ob := Button.new()
-	ob.flat = true
-	ob.focus_mode = Control.FOCUS_NONE
-	for st2 in ["normal", "hover", "pressed", "focus"]:
-		ob.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
-	ob.custom_minimum_size = Vector2(666, 66)
-	s.add_child(ob)
-	ob.anchor_left = 0.5
-	ob.anchor_right = 0.5
-	ob.anchor_top = 0.5
-	ob.anchor_bottom = 0.5
-	ob.offset_left = -333 + shift
-	ob.offset_right = 333 + shift
-	ob.offset_top = 166
-	ob.offset_bottom = 232
-	ob.draw.connect(func():
-		var r := Rect2(Vector2.ZERO, ob.size)
-		var pr := 0.96 if ob.button_pressed else 1.0
-		var rr := r.grow(-r.size.x * (1.0 - pr) / 2.0)
-		var pul := 0.5 + 0.5 * sin(fx_t * 3.0)
-		var obg := sbox(Color(0.03, 0.1, 0.2, 0.92), 33, Color(0.3, 0.75, 1.0, 0.65 + 0.35 * pul), 3)
-		obg.shadow_color = Color(0.2, 0.6, 1.0, 0.35 + 0.2 * pul)
-		obg.shadow_size = 10
-		ob.draw_style_box(obg, rr)
-		ob.draw_style_box(sbox(Color(1, 1, 1, 0.06), 30), Rect2(rr.position + Vector2(4, 4), Vector2(rr.size.x - 8, rr.size.y * 0.45)))
-		# globo girando
-		var gc := rr.position + Vector2(40, rr.size.y / 2.0)
-		ob.draw_circle(gc, 23, Color("1f6fd0"))
-		ob.draw_circle(gc, 23, Color(0.5, 0.85, 1.0, 0.25))
-		ob.draw_arc(gc, 23, 0, TAU, 32, Color("bfe6ff"), 2.0)
-		ob.draw_line(gc - Vector2(23, 0), gc + Vector2(23, 0), Color("bfe6ff"), 1.5)
-		for k in 3:
-			var ph := fposmod(fx_t * 0.4 + k / 3.0, 1.0)
-			var wx := cos(ph * PI) * 23.0
-			ob.draw_arc(gc + Vector2(0, 0), 1.0, 0, 0.01, 2, Color.TRANSPARENT, 1.0)
-			var pts := PackedVector2Array()
-			for j in 13:
-				var a := -PI / 2.0 + PI * j / 12.0
-				pts.append(gc + Vector2(wx * cos(a) * 0.999, 23.0 * sin(a)))
-			ob.draw_polyline(pts, Color(0.75, 0.9, 1.0, 0.7), 1.3)
-		var f: Font = ThemeDB.fallback_font
-		ob.draw_string_outline(f, rr.position + Vector2(76, 32), "JOGAR ONLINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, 6, Color(0.02, 0.06, 0.14))
-		ob.draw_string(f, rr.position + Vector2(76, 32), "JOGAR ONLINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd35a"))
-		ob.draw_string(f, rr.position + Vector2(78, 54), "Buscar jogadores no mundo  •  1x1 ou 2x2  •  sala com amigos", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.92, 1.0, 0.85))
-		# seta
-		var ax := rr.end.x - 40
-		var ay := rr.position.y + rr.size.y / 2.0
-		ob.draw_circle(Vector2(ax, ay), 20, Color("3ddc84"))
-		ob.draw_colored_polygon(PackedVector2Array([Vector2(ax - 6, ay - 10), Vector2(ax + 10, ay), Vector2(ax - 6, ay + 10)]), Color.WHITE))
-	ob.button_down.connect(ob.queue_redraw)
-	ob.button_up.connect(ob.queue_redraw)
-	ob.pressed.connect(open_online_pick)
-	hero_nodes.append(ob)
-	# trilho da esquerda: roleta, passe, amigos
-	var rail := VBoxContainer.new()
-	rail.add_theme_constant_override("separation", 14)
-	s.add_child(rail)
-	tut_refs["rail"] = rail
-	rail.add_theme_constant_override("separation", 10)
-	spin_top_btn = rail_btn("ROLETA", "wheel", PURPLE)
-	spin_top_btn.pressed.connect(show_screen.bind("roleta"))
-	rail.add_child(spin_top_btn)
-	pass_top_btn = rail_btn("PASSE", "ticket", Color("16897f"))
-	pass_top_btn.pressed.connect(show_screen.bind("passe"))
-	rail.add_child(pass_top_btn)
-	fr_btn = rail_btn("AMIGOS", "people", BLUE)
+	var h3 := menu_card("ONLINE", "jogadores do mundo todo", Color("3b8cff"), _art_online)
+	h3.pressed.connect(open_online_pick)
+	hr.add_child(h3)
+	var h4 := menu_card("MINIJOGOS", "roleta  •  raspadinha  •  caixas", Color("b45cff"), _art_mini)
+	h4.pressed.connect(func(): show_screen("roleta" if game.can_spin() or not mini.any_free() else ("raspa" if mini.raspa_free() else "caixas")))
+	hr.add_child(h4)
+	spin_top_btn = h4
+	var h5 := menu_card("OFERTAS", "taco do mês  •  evento", Color("f4c542"), _art_offer)
+	h5.pressed.connect(func():
+		game.play("click", 0.6)
+		_month_refresh()
+		offers_layer.visible = true
+		_pop_in(offers_panel))
+	hr.add_child(h5)
+	offer_card = h5
+	# embaixo à esquerda: AMIGOS e AJUSTES (redondos, como nos jogos grandes)
+	var bl := HBoxContainer.new()
+	bl.add_theme_constant_override("separation", 12)
+	s.add_child(bl)
+	tut_refs["nav"] = bl
+	fr_btn = round_corner_btn("AMIGOS", "person", Color("2f7fd6"))
 	fr_btn.pressed.connect(show_screen.bind("amigos"))
-	rail.add_child(fr_btn)
-	mis_btn = rail_btn("MISSÕES", "target", Color("d35400"))
-	mis_btn.pressed.connect(show_screen.bind("missoes"))
-	rail.add_child(mis_btn)
-	# ordem do trilho: amigos, roleta, passe e missões
-	rail.move_child(fr_btn, 0)
-	rail.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 22)
-	rail.offset_top -= 10
-	rail.offset_bottom -= 10
-	# taco do mês (direita)
+	bl.add_child(fr_btn)
+	var pf2 := round_corner_btn("PERFIL", "person", Color("16897f"))
+	pf2.pressed.connect(show_screen.bind("perfil"))
+	bl.add_child(pf2)
+	var st2 := round_corner_btn("AJUSTES", "gear", Color("4f5d72"))
+	st2.pressed.connect(show_screen.bind("settings"))
+	bl.add_child(st2)
+	bl.anchor_left = 0.0
+	bl.anchor_top = 1.0
+	bl.anchor_bottom = 1.0
+	bl.offset_left = 20
+	bl.offset_top = -98
+	bl.offset_bottom = -12
+	# ofertas (taco do mês + evento): abre por cima, com o painel que já existia
+	offers_layer = Control.new()
+	offers_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	offers_layer.visible = false
+	offers_layer.z_index = 5
+	s.add_child(offers_layer)
+	var odim := ColorRect.new()
+	odim.color = Color(0, 0.01, 0.03, 0.75)
+	odim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	odim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			offers_layer.visible = false)
+	offers_layer.add_child(odim)
+	var occ := CenterContainer.new()
+	occ.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	occ.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	offers_layer.add_child(occ)
 	var mc := PanelContainer.new()
-	mc.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.82), 26, Color(0.96, 0.77, 0.26, 0.75), 2, 16))
-	s.add_child(mc)
-	tut_refs["month"] = mc
+	mc.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.97), 26, Color(0.96, 0.77, 0.26, 0.85), 2, 16))
+	occ.add_child(mc)
+	offers_panel = mc
+	tut_refs["month"] = h5
 	var pages := VBoxContainer.new()
 	pages.add_theme_constant_override("separation", 4)
 	mc.add_child(margin(pages, 12))
@@ -1001,43 +1015,10 @@ func _build_main() -> void:
 		if ev is InputEventMouseButton and ev.pressed:
 			_promo_show(1 - promo_page))
 	pages.add_child(promo_dots)
-	mc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 22)
-	mc.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	mc.grow_vertical = Control.GROW_DIRECTION_BOTH
-	mc.offset_top -= 10
-	mc.offset_bottom -= 10
-	# barra de baixo
-	# faixa escura suave atrás da doca
-	var shade := Control.new()
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	s.add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	shade.offset_top = -96
-	shade.draw.connect(func():
-		var w := shade.size.x
-		for k in 12:
-			shade.draw_rect(Rect2(0, k * 8, w, 8), Color(0, 0, 0, 0.05 * k)))
-	# doca flutuante com os botões
-	var nav := PanelContainer.new()
-	nav.add_theme_stylebox_override("panel", sbox(Color(0.03, 0.06, 0.1, 0.92), 26, Color(1, 1, 1, 0.14), 2, 14))
-	s.add_child(nav)
-	tut_refs["nav"] = nav
-	nav.anchor_left = 0.5
-	nav.anchor_right = 0.5
-	nav.anchor_top = 1.0
-	nav.anchor_bottom = 1.0
-	nav.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	nav.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	nav.offset_bottom = -8
-	var nh := HBoxContainer.new()
-	nh.add_theme_constant_override("separation", 4)
-	nh.alignment = BoxContainer.ALIGNMENT_CENTER
-	nav.add_child(margin(nh, 4))
-	for it in [["LOJA", "shop", "shop"], ["INVENTÁRIO", "inv", "inv"], ["PERFIL", "person", "perfil"], ["RANKING", "stats", "ranking"], ["AJUSTES", "gear", "settings"]]:
-		var nb := nav_btn(it[0], it[1])
-		nb.pressed.connect(show_screen.bind(it[2]))
-		nh.add_child(nb)
-	# crédito GoScripts (canto de baixo à esquerda, dentro da barra)
+	var ox := mk_btn("FECHAR", 348, 46, GRAY, 18)
+	ox.pressed.connect(func(): offers_layer.visible = false)
+	pages.add_child(ox)
+	# crédito GoScripts (canto de baixo à direita)
 	var cr := Button.new()
 	cr.flat = true
 	cr.focus_mode = Control.FOCUS_NONE
@@ -1059,14 +1040,313 @@ func _build_main() -> void:
 	cr.pressed.connect(game.play.bind("click", 0.6))
 	cr.pressed.connect(_open_site)
 	s.add_child(cr)
-	cr.anchor_left = 0.0
-	cr.anchor_right = 0.0
+	cr.anchor_left = 1.0
+	cr.anchor_right = 1.0
 	cr.anchor_top = 1.0
 	cr.anchor_bottom = 1.0
-	cr.offset_left = 10
-	cr.offset_right = 240
-	cr.offset_top = -78
-	cr.offset_bottom = -8
+	cr.offset_left = -246
+	cr.offset_right = -16
+	cr.offset_top = -82
+	cr.offset_bottom = -12
+	s.resized.connect(_main_layout)
+	_main_layout.call_deferred()
+
+
+# posições do menu novo conforme a largura da tela (20:9, 16:9, tablet)
+func _main_layout() -> void:
+	var s: Control = screens.get("main")
+	if s == null or main_cards == null:
+		return
+	var vw2 := s.size.x
+	# barra de cima: entre o seu perfil e a Grana
+	var left := 330.0
+	var right := vw2 - 620.0
+	if top_pf != null and top_gpn != null and top_pf.size.x > 10.0:
+		left = top_pf.position.x + top_pf.size.x + 12.0
+		right = top_gpn.global_position.x - 12.0
+	var room := right - left
+	var tw := clampf((room - 24.0) / 5.0, 64.0, 124.0)
+	for t in main_tiles.get_children():
+		t.custom_minimum_size = Vector2(tw, 84)
+		t.set_meta("compact", tw < 92.0)
+		t.queue_redraw()
+	main_tiles.position = Vector2(left + (room - (tw * 5.0 + 24.0)) / 2.0, 8)
+	main_tiles.size = Vector2(tw * 5.0 + 24.0, 84)
+	# cartões: 5 lado a lado, centralizados
+	var cw := clampf((vw2 - 70.0 - 4.0 * 18.0) / 5.0, 190.0, 268.0)
+	var chh := clampf(cw * 1.16, 230.0, 300.0)
+	for c in main_cards.get_children():
+		c.custom_minimum_size = Vector2(cw, chh)
+		c.size = Vector2(cw, chh)
+		c.pivot_offset = c.size / 2.0
+	var totw := cw * 5.0 + 4.0 * 18.0
+	main_cards.position = Vector2((vw2 - totw) / 2.0, 236)
+	main_cards.size = Vector2(totw, chh)
+	_offer_cue.call_deferred()
+
+
+# taco do mês desenhado de verdade no cartão OFERTAS (com o mesmo shader da loja)
+var _offer_key := ""
+func _offer_cue() -> void:
+	if offer_card == null:
+		return
+	var ac: Control = offer_card.get_child(0).get_child(0)
+	var it: Dictionary = game.month_cue()
+	var key := "%s_%d_%d" % [str(it.id), int(ac.size.x), int(ac.size.y)]
+	if key == _offer_key or ac.size.x < 10.0:
+		return
+	_offer_key = key
+	for ch in ac.get_children():
+		ch.queue_free()
+	var hold := Control.new()
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hold.size = ac.size
+	ac.add_child(hold)
+	var fx: Array = []
+	_cue_preview(hold, it, Vector2(ac.size.x * 0.5, ac.size.y * 0.52), ac.size.x * 0.95, -22.0, 16.0, 0.7, fx)
+	for n in fx:
+		hero_nodes.append(n)
+
+
+# bloco da barra de cima (ícone colorido + nome) com bolinha de aviso
+func top_tile(text: String, kind: String, cc: Array) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(112, 84)
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", sbox(Color(1, 1, 1, 0.06), 16))
+	b.add_theme_stylebox_override("pressed", sbox(Color(1, 1, 1, 0.12), 16))
+	var ic := Control.new()
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.draw.connect(func():
+		var w := ic.size.x
+		var compact: bool = b.get_meta("compact", false)
+		var c := Vector2(w / 2.0, 32 if not compact else 40)
+		ic.draw_style_box(sbox(Color(0, 0, 0, 0.35), 14), Rect2(c - Vector2(23, 20), Vector2(46, 46)))
+		ic.draw_style_box(sbox(cc[1], 14), Rect2(c - Vector2(23, 23), Vector2(46, 46)))
+		ic.draw_style_box(sbox(cc[0], 14), Rect2(c - Vector2(23, 23), Vector2(46, 36)))
+		ic.draw_style_box(sbox(Color(1, 1, 1, 0.22), 10), Rect2(c - Vector2(19, 20), Vector2(38, 10)))
+		if kind == "ticket" or kind == "target":
+			ic.draw_set_transform(c, 0.0, Vector2(0.95, 0.95))
+			_small_icon(ic, kind, Vector2.ZERO)
+			ic.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			_glyph(ic, kind, c)
+		if not compact:
+			ic.draw_string(ThemeDB.fallback_font, Vector2(0, 76), text, HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color(1, 1, 1, 0.92))
+		var bd: String = ic.get_meta("badge", "")
+		if bd != "":
+			var bc := c + Vector2(22, -22)
+			ic.draw_circle(bc, 11, Color("e53935"))
+			ic.draw_arc(bc, 11, 0, TAU, 20, Color.WHITE, 2.0)
+			ic.draw_string(ThemeDB.fallback_font, bc + Vector2(-12, 5), bd, HORIZONTAL_ALIGNMENT_CENTER, 24, 13, Color.WHITE))
+	b.add_child(ic)
+	b.set_meta("ic", ic)
+	b.pressed.connect(game.play.bind("click", 0.6))
+	return b
+
+
+# botão redondo do canto (amigos/perfil/ajustes) com bolinhas de aviso
+func round_corner_btn(text: String, kind: String, col: Color) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.custom_minimum_size = Vector2(86, 86)
+	var ic := Control.new()
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.draw.connect(func():
+		var c := Vector2(43, 34)
+		ic.draw_circle(c + Vector2(0, 3), 30, Color(0, 0, 0, 0.4))
+		ic.draw_circle(c, 30, col.darkened(0.25))
+		ic.draw_circle(c + Vector2(0, -3), 27, col)
+		ic.draw_arc(c, 30, 0, TAU, 32, col.lightened(0.45), 2.0)
+		if text == "AMIGOS":
+			ic.draw_set_transform(c, 0.0, Vector2(1.05, 1.05))
+			_small_icon(ic, "people", Vector2.ZERO)
+			ic.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			_glyph(ic, kind, c + Vector2(0, -2))
+		ic.draw_string_outline(ThemeDB.fallback_font, Vector2(0, 82), text, HORIZONTAL_ALIGNMENT_CENTER, 86, 13, 4, Color(0, 0, 0, 0.6))
+		ic.draw_string(ThemeDB.fallback_font, Vector2(0, 82), text, HORIZONTAL_ALIGNMENT_CENTER, 86, 13, Color.WHITE)
+		var bd: String = ic.get_meta("badge", "")
+		if bd != "":
+			var bc := Vector2(70, 10)
+			ic.draw_circle(bc, 12, Color("e53935"))
+			ic.draw_arc(bc, 12, 0, TAU, 20, Color.WHITE, 2.0)
+			ic.draw_string(ThemeDB.fallback_font, bc + Vector2(-12, 5), bd, HORIZONTAL_ALIGNMENT_CENTER, 24, 14, Color.WHITE)
+		var b2: String = ic.get_meta("badge2", "")
+		if b2 != "":
+			var c2 := Vector2(16, 10)
+			ic.draw_circle(c2, 12, Color("1e88e5"))
+			ic.draw_arc(c2, 12, 0, TAU, 20, Color.WHITE, 2.0)
+			ic.draw_string(ThemeDB.fallback_font, c2 + Vector2(-12, 5), b2, HORIZONTAL_ALIGNMENT_CENTER, 24, 14, Color.WHITE))
+	b.add_child(ic)
+	b.set_meta("ic", ic)
+	b.button_down.connect(func(): create_tween().tween_property(b, "scale", Vector2(0.93, 0.93), 0.06))
+	b.button_up.connect(func(): create_tween().tween_property(b, "scale", Vector2.ONE, 0.1))
+	b.resized.connect(func(): b.pivot_offset = b.size / 2.0)
+	b.pressed.connect(game.play.bind("click", 0.6))
+	return b
+
+
+# cartão grande do menu: arte em cima (recortada nos cantos), faixa com nome e botão
+func menu_card(title: String, sub: String, col: Color, art: Callable) -> Button:
+	var card := Button.new()
+	card.flat = true
+	card.focus_mode = Control.FOCUS_NONE
+	for st2 in ["normal", "hover", "pressed", "focus"]:
+		card.add_theme_stylebox_override(st2, StyleBoxEmpty.new())
+	card.custom_minimum_size = Vector2(250, 290)
+	card.button_down.connect(func(): create_tween().tween_property(card, "scale", Vector2(0.96, 0.96), 0.07))
+	card.button_up.connect(func(): create_tween().tween_property(card, "scale", Vector2.ONE, 0.12))
+	card.pressed.connect(game.play.bind("click", 0.6))
+	card.draw.connect(func():
+		var r := Rect2(Vector2.ZERO, card.size)
+		var pul := 0.5 + 0.5 * sin(fx_t * 2.2 + float(title.length()))
+		var gl := sbox(Color(0, 0, 0, 0), 24)
+		gl.shadow_color = Color(col.r, col.g, col.b, 0.22 + 0.14 * pul)
+		gl.shadow_size = 16
+		card.draw_style_box(gl, r)
+		card.draw_style_box(sbox(col.darkened(0.6), 24), r)
+		var band := Rect2(0, r.size.y - 78, r.size.x, 78)
+		var bsb := sbox(Color(0.02, 0.03, 0.06, 0.95), 0)
+		bsb.corner_radius_bottom_left = 24
+		bsb.corner_radius_bottom_right = 24
+		card.draw_style_box(bsb, band)
+		card.draw_line(Vector2(0, band.position.y), Vector2(r.size.x, band.position.y), col, 3.0)
+		var f: Font = ThemeDB.fallback_font
+		var fs := 28 if r.size.x >= 230.0 else 24
+		card.draw_string(f, Vector2(18, band.position.y + 38), title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 70, fs, Color.WHITE)
+		card.draw_string(f, Vector2(18, band.position.y + 62), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 66, 13, Color(1, 1, 1, 0.58))
+		var pc := Vector2(r.size.x - 32, band.position.y + 39)
+		card.draw_circle(pc, 18, col.lightened(0.08 * pul))
+		card.draw_colored_polygon(PackedVector2Array([pc + Vector2(-5, -8), pc + Vector2(8, 0), pc + Vector2(-5, 8)]), Color.WHITE)
+		card.draw_style_box(sbox(Color(0, 0, 0, 0), 24, Color(col.lightened(0.4).r, col.lightened(0.4).g, col.lightened(0.4).b, 0.55 + 0.3 * pul), 2, 0), r))
+	var clip := Panel.new()
+	clip.add_theme_stylebox_override("panel", _top_round(24))
+	clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(clip)
+	var ac := Control.new()
+	ac.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.add_child(ac)
+	ac.draw.connect(func(): art.call(ac, Rect2(Vector2.ZERO, ac.size)))
+	card.resized.connect(func():
+		clip.position = Vector2(2, 2)
+		clip.size = Vector2(card.size.x - 4, card.size.y - 80)
+		ac.size = clip.size
+		card.pivot_offset = card.size / 2.0)
+	hero_nodes.append(card)
+	hero_nodes.append(ac)
+	# bolinha de aviso (minijogos grátis etc.)
+	var ic := Control.new()
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.draw.connect(func():
+		var bd: String = ic.get_meta("badge", "")
+		if bd == "":
+			return
+		var bc := Vector2(ic.size.x - 18, 18)
+		ic.draw_circle(bc, 15, Color("e53935"))
+		ic.draw_arc(bc, 15, 0, TAU, 24, Color.WHITE, 2.0)
+		ic.draw_string(ThemeDB.fallback_font, bc + Vector2(-15, 6), bd, HORIZONTAL_ALIGNMENT_CENTER, 30, 17, Color.WHITE))
+	card.add_child(ic)
+	card.set_meta("ic", ic)
+	return card
+
+
+# arte = imagem preenchendo o espaço sem esticar (corta as sobras) + escurecido embaixo
+func _art_tex(c: Control, r: Rect2, tex: Texture2D) -> void:
+	var ts := tex.get_size()
+	var ar := r.size.x / r.size.y
+	var src := Rect2(Vector2.ZERO, ts)
+	if ts.x / ts.y > ar:
+		var w := ts.y * ar
+		src = Rect2((ts.x - w) / 2.0, 0, w, ts.y)
+	else:
+		var h := ts.x / ar
+		src = Rect2(0, (ts.y - h) / 2.0, ts.x, h)
+	c.draw_texture_rect_region(tex, r, src)
+	c.draw_polygon(PackedVector2Array([Vector2(0, r.size.y * 0.6), Vector2(r.size.x, r.size.y * 0.6), r.size, Vector2(0, r.size.y)]),
+		PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0.02, 0.03, 0.06, 0.7), Color(0.02, 0.03, 0.06, 0.7)]))
+
+
+func _art_bg(c: Control, r: Rect2, col: Color) -> void:
+	c.draw_rect(r, col.darkened(0.35))
+	var ctr := r.get_center()
+	for k in 3:
+		game.tb_circle(ctr, r.size.y * (0.9 - k * 0.25), Color(col.lightened(0.3).r, col.lightened(0.3).g, col.lightened(0.3).b, 0.08), 40)
+	for k in 10:
+		var x := -100.0 + k * 40.0
+		game.tb_line(Vector2(x, r.size.y), Vector2(x + 110, 0), Color(1, 1, 1, 0.03), 12.0)
+	game.tb_flush(c)
+
+
+func _art_online(c: Control, r: Rect2) -> void:
+	_art_bg(c, r, Color("2a6fd6"))
+	var gc := r.get_center() + Vector2(0, 4)
+	var R0 := minf(r.size.x, r.size.y) * 0.32
+	c.draw_circle(gc, R0 + 10, Color(0.4, 0.75, 1.0, 0.12))
+	c.draw_circle(gc, R0, Color("1f6fd0"))
+	c.draw_circle(gc, R0, Color(0.5, 0.85, 1.0, 0.25))
+	c.draw_arc(gc, R0, 0, TAU, 40, Color("bfe6ff"), 2.5)
+	c.draw_line(gc - Vector2(R0, 0), gc + Vector2(R0, 0), Color("bfe6ff"), 1.5)
+	for k in 3:
+		var ph := fposmod(fx_t * 0.25 + k / 3.0, 1.0)
+		var wx := cos(ph * PI) * R0
+		var pts := PackedVector2Array()
+		for j in 17:
+			var a := -PI / 2.0 + PI * j / 16.0
+			pts.append(gc + Vector2(wx * cos(a), R0 * sin(a)))
+		c.draw_polyline(pts, Color(0.75, 0.9, 1.0, 0.7), 1.5)
+	# jogadores em volta
+	for k in 4:
+		var a := fx_t * 0.4 + k * TAU / 4.0
+		var pp := gc + Vector2(cos(a) * (R0 + 26), sin(a) * (R0 + 14))
+		var pcol := Color("6fb4ff") if k % 2 == 0 else Color("ff7a7a")
+		c.draw_circle(pp, 13, Color(0.05, 0.08, 0.14))
+		c.draw_arc(pp, 13, 0, TAU, 20, pcol, 2.5)
+		c.draw_circle(pp + Vector2(0, -3), 4.5, pcol)
+		c.draw_colored_polygon(_arcpoly(pp + Vector2(0, 9), 7), pcol)
+	var n: int = game.net.online_n if game.net != null else 0
+	if n > 0:
+		var t := "%d online" % n
+		var f: Font = ThemeDB.fallback_font
+		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 30
+		c.draw_style_box(sbox(Color(0, 0, 0, 0.55), 13, Color(0.24, 0.86, 0.52, 0.5), 1, 0), Rect2(12, 12, tw, 26))
+		c.draw_circle(Vector2(25, 25), 4.5, Color("3ddc84"))
+		c.draw_string(f, Vector2(34, 30), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+
+
+func _art_mini(c: Control, r: Rect2) -> void:
+	_art_bg(c, r, Color("7a3ad6"))
+	var ctr := r.get_center()
+	c.draw_set_transform(ctr + Vector2(-r.size.x * 0.2, -14), sin(fx_t * 0.8) * 0.4, Vector2(2.3, 2.3))
+	_small_icon(c, "wheel", Vector2.ZERO)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	mini.draw_box(c, ctr + Vector2(r.size.x * 0.2, 4 + sin(fx_t * 2.0) * 3.0), 74.0, Color("e0a82e"), 0.0)
+	mini.icon(c, "raspa", ctr + Vector2(-4, r.size.y * 0.3), 1.3)
+
+
+func _art_offer(c: Control, r: Rect2) -> void:
+	var it: Dictionary = game.month_cue()
+	var rc := rare_color(str(it.rare))
+	_art_bg(c, r, Color("8a6a1a"))
+	c.draw_circle(r.get_center(), r.size.y * 0.42, Color(rc.r, rc.g, rc.b, 0.16))
+	var f: Font = ThemeDB.fallback_font
+	c.draw_string(f, Vector2(0, 30), "TACO DE " + game.month_name().to_upper(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, Color("ffd35a"))
+	c.draw_string(f, Vector2(0, r.size.y - 50), str(it.name), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color.WHITE)
+	var ob := Rect2(r.size.x - 74, r.size.y - 40, 62, 28)
+	c.draw_style_box(sbox(RED, 10, Color.WHITE, 2, 0), ob)
+	c.draw_string(f, Vector2(ob.position.x, ob.position.y + 21), "-30%", HORIZONTAL_ALIGNMENT_CENTER, ob.size.x, 16, Color.WHITE)
+	if game.event_active():
+		c.draw_style_box(sbox(Color("c0303a"), 10, Color("f4c542"), 2, 0), Rect2(12, r.size.y - 40, 94, 28))
+		c.draw_string(f, Vector2(12, r.size.y - 19), "NATAL", HORIZONTAL_ALIGNMENT_CENTER, 94, 15, Color.WHITE)
 
 
 func hero_btn(title: String, sub: String, img: String, glow: Color, sz: Vector2 = Vector2(320, 268), tsz: int = 46, badge: String = "") -> Button:
@@ -3660,6 +3940,8 @@ func _draw_wheel_rim() -> void:
 
 
 func _roleta_refresh() -> void:
+	if mini != null:
+		mini.refresh_tabs()
 	var ex: int = int(game.save.get("spins", 0))
 	if game.can_spin():
 		var daily: bool = str(game.save.spin_day) != game.today_str()
@@ -4079,6 +4361,12 @@ func _process(delta: float) -> void:
 		if bz != _last_busy:
 			_last_busy = bz
 			_online_btn_refresh()
+	if cur == "caixas" and mini != null:
+		fx_t += delta
+		_fx_frame += 1
+		if _fx_frame % 2 == 0:
+			for n in mini.box_btns:
+				n.queue_redraw()
 	if cur == "main":
 		for hn in hero_nodes:
 			hn.queue_redraw()
@@ -5958,7 +6246,7 @@ func show_screen(sname: String) -> void:
 			if sname != "" and sname != cur_prev:
 				s.position.y = 18.0
 				tw.tween_property(s, "position:y", 0.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var menus := ["main", "play", "online", "shop", "inv", "stats", "settings", "roleta", "passe", "truco", "amigos", "missoes"]
+	var menus := ["main", "play", "online", "shop", "inv", "stats", "settings", "roleta", "raspa", "caixas", "passe", "truco", "amigos", "missoes"]
 	if sname != cur_prev and sname != "" and sname != "over" and cur_prev != "":
 		game.play("whoosh", 0.35)
 	topbar.visible = menus.has(sname)
@@ -5973,6 +6261,11 @@ func show_screen(sname: String) -> void:
 		_online_reset()
 	elif sname == "roleta":
 		_roleta_refresh()
+		mini.refresh_tabs()
+	elif sname == "raspa":
+		mini.raspa_refresh()
+	elif sname == "caixas":
+		mini.caixas_refresh()
 	elif sname == "passe":
 		_pass_refresh()
 	elif sname == "missoes":
@@ -7188,6 +7481,7 @@ func _promo_show(pg: int) -> void:
 
 # pisca-pisca pendurado na faixa do topo
 func _draw_garland(c: Control, w: float, y: float) -> void:
+	# tudo num único comando para a GPU (antes eram ~140 chamadas por quadro só no pisca-pisca do topo)
 	var cols := [Color("ff3b3b"), Color("ffd34a"), Color("3bd16f"), Color("3bb0ff"), Color("ff6ad5")]
 	var step := 46.0
 	var n := int(w / step) + 1
@@ -7195,13 +7489,14 @@ func _draw_garland(c: Control, w: float, y: float) -> void:
 	for i in n:
 		var x := float(i) * step + step * 0.5
 		var p := Vector2(x, y + 7.0 + 3.0 * sin(float(i) * 1.3))
-		c.draw_line(prev, p, Color(0.08, 0.3, 0.12), 2.0)
+		game.tb_line(prev, p, Color(0.08, 0.3, 0.12), 2.0)
 		prev = p
 		var col: Color = cols[i % cols.size()]
 		var on := 1.0 if fposmod(fx_t * 1.5 - float(i) * 0.35, 2.6) < 1.5 else 0.3
-		c.draw_circle(p + Vector2(0, 7), 10.0, Color(col.r, col.g, col.b, 0.18 * on))
-		c.draw_circle(p + Vector2(0, 8), 5.0, Color(col.r * on + 0.08, col.g * on + 0.08, col.b * on + 0.08))
-		c.draw_circle(p + Vector2(-1.5, 6.5), 1.5, Color(1, 1, 1, 0.7 * on))
+		game.tb_circle(p + Vector2(0, 7), 10.0, Color(col.r, col.g, col.b, 0.18 * on), 14)
+		game.tb_circle(p + Vector2(0, 8), 5.0, Color(col.r * on + 0.08, col.g * on + 0.08, col.b * on + 0.08), 10)
+		game.tb_circle(p + Vector2(-1.5, 6.5), 1.5, Color(1, 1, 1, 0.7 * on), 6)
+	game.tb_flush(c)
 
 
 func _event_kit_left() -> Array:

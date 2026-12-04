@@ -264,6 +264,7 @@ var shot_by := 0
 const RULES := ["classic", "bar", "cantada"]
 var regra := "classic"
 var net_rule := "classic"   # regra da partida online (vem do servidor)
+var rail_after := false    # alguma bola bateu na tabela depois do 1º toque (regra oficial)
 var chance_team := -1       # Regra de Bar: time que está na "chance" de matar todas
 var chance_owner := -1      # Regra de Bar: quem derrubou a preta (ganha se o outro errar)
 var bonus_visit := false    # Regra de Bar: falta dá 2 tacadas para o adversário
@@ -1920,6 +1921,7 @@ func shoot(pw: float, remote: bool = false) -> void:
 	shot_ang = aim_angle
 	shot_spv = spin
 	first_hit = -1
+	rail_after = false
 	pocketed = []
 	cue_pocketed = false
 	shot_by = turn
@@ -2712,6 +2714,8 @@ func cushion_hit(b: Dictionary, p: Vector2, v: Vector2, real: bool) -> Array:
 				if real:
 					play("rail", vn0 / 900.0)
 					v = rail_spin(b, v, -n, vn0)
+					if first_hit != -1:
+						rail_after = true
 	return [p, v]
 
 
@@ -2879,6 +2883,11 @@ func _resolve_core() -> void:
 			foul = true
 			wrong = true
 			why = "Bateu primeiro na bola do adversário!"
+	# regra oficial (não vale na regra de bar nem na quebra): depois de tocar na bola certa,
+	# alguma bola tem que cair ou bater na tabela. Evita a tacada "covarde" só encostando
+	if not foul and regra != "bar" and not break_shot and first_hit != -1 and pocketed.is_empty() and not rail_after:
+		foul = true
+		why = "Nenhuma bola bateu na tabela depois do toque!"
 	if pocketed.has(BLACK):
 		if break_shot:
 			var bk := get_ball(BLACK)
