@@ -72,7 +72,7 @@ func _build_warmup() -> void:
 	warm.modulate.a = 0.02
 	root.add_child(warm)
 	root.move_child(warm, 0)
-	for sp in ["ball", "cue", "cue_mythic", "felt", "logo_fx", "wood"]:
+	for sp in ["ball", "cue", "cue_mythic", "felt", "logo_fx", "wood", "edge_fx", "menu_fx", "vignette", "shine"]:
 		var r := ColorRect.new()
 		r.size = Vector2(48, 48)
 		r.position = Vector2(-40, -40)
@@ -92,18 +92,106 @@ func _build_warmup() -> void:
 	warm.add_child(lb)
 
 
+const TIPS := [
+	"Dica: batida de raspão faz a branca desviar muito e a bola alvo sair fraca",
+	"Dica: tacos melhores aumentam a linha da mira",
+	"Dica: jogue online para subir no ranking da Temporada",
+	"Dica: no truco, pedir truco na hora certa vale mais que boa carta",
+	"Dica: gire a roleta todo dia para ganhar moedas e itens",
+	"Dica: complete as missões do passe para liberar tacos exclusivos",
+]
+var _bg_tex: Texture2D
+var _hero_s: Texture2D
+var _hero_t: Texture2D
+
+
+# tela de carregamento com arte (como os jogos grandes): enquanto ela aparece o celular prepara
+# todos os gráficos, assim o menu e a partida não engasgam depois
 func _draw_loading() -> void:
-	if not loading:
+	if not loading and load_c.modulate.a <= 0.01:
 		return
 	var vh := 720.0
-	load_c.draw_rect(Rect2(0, 0, vw, vh), Color("02050d"))
+	if _bg_tex == null:
+		_bg_tex = load("res://assets/menu_bg.jpg")
+		_hero_s = load("res://assets/hero_sinuca.png")
+		_hero_t = load("res://assets/hero_truco.png")
+	var c := load_c
 	var cx := vw / 2.0
-	var a0 := load_t * 5.0
-	load_c.draw_arc(Vector2(cx, vh * 0.5), 26.0, a0, a0 + 4.2, 32, Color(0.2, 0.85, 1.0, 0.9), 5.0)
-	var p := clampf(load_t / 1.2, 0.0, 1.0)
-	load_c.draw_rect(Rect2(cx - 120, vh * 0.5 + 56, 240, 6), Color(1, 1, 1, 0.12))
-	load_c.draw_rect(Rect2(cx - 120, vh * 0.5 + 56, 240 * p, 6), Color(0.2, 0.85, 1.0, 0.9))
-	load_c.draw_string(font, Vector2(cx - 150, vh * 0.5 + 100), "Carregando...", HORIZONTAL_ALIGNMENT_CENTER, 300, 22, Color(1, 1, 1, 0.7))
+	var ap := clampf(load_t / 0.35, 0.0, 1.0)  # entra suave
+	c.draw_rect(Rect2(0, 0, vw, vh), Color("02050d"))
+	if _bg_tex != null:
+		var ts := _bg_tex.get_size()
+		var sc := maxf(vw / ts.x, vh / ts.y) * (1.04 + 0.02 * sin(load_t * 0.6))
+		var sz := ts * sc
+		c.draw_texture_rect(_bg_tex, Rect2((vw - sz.x) / 2.0, (vh - sz.y) / 2.0, sz.x, sz.y), false, Color(1, 1, 1, ap))
+	# luz central e escurecido nas bordas
+	c.draw_circle(Vector2(cx, 300), 420, Color(0.15, 0.75, 0.55, 0.06 * ap))
+	c.draw_polygon(PackedVector2Array([Vector2(0, vh * 0.55), Vector2(vw, vh * 0.55), Vector2(vw, vh), Vector2(0, vh)]),
+		PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0.01, 0.03, 0.85 * ap), Color(0, 0.01, 0.03, 0.85 * ap)]))
+	# artes da sinuca e do truco, inclinadas e flutuando
+	for k in 2:
+		var tex: Texture2D = _hero_s if k == 0 else _hero_t
+		if tex == null:
+			continue
+		var side := -1.0 if k == 0 else 1.0
+		var ein := ease_out(clampf((load_t - 0.1 - k * 0.12) / 0.6, 0.0, 1.0))
+		var pos := Vector2(cx + side * (vw * 0.26 + (1.0 - ein) * 160.0), 300.0 + sin(load_t * 1.4 + k * 2.0) * 6.0)
+		var w := minf(vw * 0.26, 330.0)
+		var h := w * 300.0 / 360.0
+		c.draw_set_transform(pos, side * 0.09, Vector2.ONE)
+		var r := Rect2(-w / 2.0, -h / 2.0, w, h)
+		var col := Color("2fbf71") if k == 0 else Color("e5484d")
+		var gl := StyleBoxFlat.new()
+		gl.bg_color = Color(0, 0, 0, 0)
+		gl.shadow_color = Color(col.r, col.g, col.b, 0.45 * ein)
+		gl.shadow_size = 26
+		gl.set_corner_radius_all(22)
+		c.draw_style_box(gl, r)
+		c.draw_texture_rect(tex, r, false, Color(1, 1, 1, ein))
+		var bd := StyleBoxFlat.new()
+		bd.bg_color = Color(0, 0, 0, 0)
+		bd.border_color = Color(col.lightened(0.4).r, col.lightened(0.4).g, col.lightened(0.4).b, 0.8 * ein)
+		bd.set_border_width_all(3)
+		bd.set_corner_radius_all(18)
+		c.draw_style_box(bd, r.grow(2))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# título
+	var ty := 150.0
+	var tin := ease_back(clampf((load_t - 0.05) / 0.5, 0.0, 1.0))
+	c.draw_set_transform(Vector2(cx, ty), 0.0, Vector2.ONE * (0.6 + 0.4 * tin))
+	c.draw_string(font, Vector2(-vw / 2.0, 10), "SINUCOU", HORIZONTAL_ALIGNMENT_CENTER, vw, 104, Color(0, 0, 0, 0.5 * ap))
+	c.draw_string_outline(font, Vector2(-vw / 2.0, 0), "SINUCOU", HORIZONTAL_ALIGNMENT_CENTER, vw, 104, 18, Color(0.23, 0.14, 0.01, ap))
+	c.draw_string_outline(font, Vector2(-vw / 2.0, 0), "SINUCOU", HORIZONTAL_ALIGNMENT_CENTER, vw, 104, 6, Color(1.0, 0.91, 0.63, ap))
+	c.draw_string(font, Vector2(-vw / 2.0, 0), "SINUCOU", HORIZONTAL_ALIGNMENT_CENTER, vw, 104, Color(0.97, 0.76, 0.23, ap))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	c.draw_string(font, Vector2(0, ty + 44), "S I N U C A   E   T R U C O", HORIZONTAL_ALIGNMENT_CENTER, vw, 22, Color(1, 1, 1, 0.8 * ap))
+	# barra de progresso com brilho correndo
+	var p := clampf(load_t / 1.8, 0.0, 0.97) if loading else 1.0
+	var bw := minf(560.0, vw * 0.5)
+	var br := Rect2(cx - bw / 2.0, vh - 118, bw, 14)
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(7)
+	sb.bg_color = Color(1, 1, 1, 0.10)
+	sb.border_color = Color(1, 1, 1, 0.18)
+	sb.set_border_width_all(1)
+	c.draw_style_box(sb, br.grow(2))
+	if p > 0.02:
+		var fr := Rect2(br.position, Vector2(br.size.x * p, br.size.y))
+		var fsb := StyleBoxFlat.new()
+		fsb.set_corner_radius_all(7)
+		fsb.bg_color = Color("f7c33a")
+		c.draw_style_box(fsb, fr)
+		var hx := fr.position.x + fmod(load_t * 320.0, maxf(1.0, fr.size.x + 80.0)) - 40.0
+		if hx > fr.position.x and hx < fr.end.x - 6:
+			c.draw_rect(Rect2(hx, fr.position.y + 2, minf(30.0, fr.end.x - hx - 4), 4), Color(1, 1, 1, 0.45))
+	c.draw_string(font, Vector2(br.position.x, br.position.y - 12), "Preparando mesas, tacos e efeitos...", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 1, 1, 0.75))
+	c.draw_string(font, Vector2(br.position.x, br.position.y - 12), "%d%%" % int(p * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, br.size.x, 17, Color("ffd35a"))
+	var tip: String = TIPS[int(Time.get_unix_time_from_system() / 4.0 + randi_seed_tip) % TIPS.size()]
+	c.draw_string(font, Vector2(0, br.end.y + 40), tip, HORIZONTAL_ALIGNMENT_CENTER, vw, 17, Color(1, 1, 1, 0.55))
+	c.draw_string(font, Vector2(20, vh - 18), "GoScripts", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.35))
+
+
+var randi_seed_tip := randi() % 6
 
 
 func _layer() -> Control:
@@ -126,10 +214,11 @@ func _process(delta: float) -> void:
 		load_t += minf(delta, 0.1)
 		load_frames = load_frames + 1 if delta < 0.04 else 0
 		load_c.queue_redraw()
-		if (load_frames >= 12 and load_t > 0.5) or load_t > 3.0:
+		if (load_frames >= 12 and load_t > 1.8) or load_t > 4.5:
 			loading = false
 			warm.queue_free()
 			load_c.queue_redraw()
+			create_tween().tween_property(load_c, "modulate:a", 0.0, 0.4)
 			if snd_p != null:
 				snd_p.play()
 		return

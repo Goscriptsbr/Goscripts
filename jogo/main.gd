@@ -2177,6 +2177,12 @@ func move_balls() -> void:
 				b.pos += nrm * ov * 0.5
 				var vn: float = (b.vel - a.vel).dot(nrm)
 				if vn < 0.0:
+					# giro visual (não mexe na física): o atrito no toque faz as bolas girarem em volta de si
+					# dependendo de onde bateu (batida de raspão gira mais) e elas continuam girando um pouco paradas
+					var rel: Vector2 = b.vel - a.vel
+					var spn: float = clampf((nrm.x * rel.y - nrm.y * rel.x) * 0.011, -14.0, 14.0)
+					a["sz"] = float(a.get("sz", 0.0)) + spn
+					b["sz"] = float(b.get("sz", 0.0)) + spn
 					var cb: Dictionary = a if a.n == 0 else (b if b.n == 0 else {})
 					var vpre: Vector2 = cb.vel if not cb.is_empty() else Vector2.ZERO
 					var jj := -(1.0 + 0.96) * vn / 2.0
@@ -4074,6 +4080,11 @@ func update_visuals(delta: float) -> void:
 		var bs: Basis = b.basis
 		# giro acumulado pela física desde o último quadro: aplica de uma vez só
 		var rv: Vector3 = b.get("rv", Vector3.ZERO)
+		var szv: float = b.get("sz", 0.0)
+		if szv != 0.0:
+			rv += Vector3(0.0, 0.0, szv * delta)
+			szv *= exp(-1.1 * delta)
+			b["sz"] = szv if absf(szv) > 0.15 else 0.0
 		var turned: bool = not b.has("lb")
 		if rv != Vector3.ZERO:
 			b["rv"] = Vector3.ZERO
@@ -4450,10 +4461,18 @@ func _draw_overlay() -> void:
 			# linha amarela do caminho da bola: cresce com a MIRA do taco, mas nunca fica minúscula
 			# a mira mostrada é sempre a do taco de quem está jogando (igual para quem assiste)
 			var ast := float(turn_cue_def().aim)
-			overlay.draw_line(h.ball.pos, h.ball.pos + tdir * (60.0 + 24.0 * ast), Color("ffe066"), 2.5)
+			# igual física de verdade: batida cheia → a bola alvo leva quase toda a força (linha dela longa,
+			# a da branca some); batida fina → a alvo sai fraca (linha curta) e a branca desvia muito (linha longa)
+			var full := clampf(dir.dot(tdir), 0.0, 1.0)  # cos do ângulo de corte
+			var thin := sqrt(maxf(0.0, 1.0 - full * full))  # sen do ângulo de corte
+			var L := 80.0 + 26.0 * ast
+			var ol := L * (0.12 + 0.88 * full)
+			overlay.draw_line(h.ball.pos, h.ball.pos + tdir * ol, Color(1.0, 0.88, 0.4, 0.35), 6.0)
+			overlay.draw_line(h.ball.pos, h.ball.pos + tdir * ol, Color("ffe066"), 2.5)
 			var cd := dir - tdir * dir.dot(tdir)
-			if cd.length() > 0.05:
-				overlay.draw_line(endp, endp + cd.normalized() * (24.0 + 10.0 * ast), Color(1, 1, 1, 0.5), 2.0)
+			var cl := L * 0.9 * thin
+			if cd.length() > 0.02 and cl > 6.0:
+				overlay.draw_line(endp, endp + cd.normalized() * cl, Color(1, 1, 1, 0.6), 2.0)
 	if st == St.AIM and cantada_needed(false):
 		var ck := user_call if (user_call >= 0 and human_turn()) else predicted_pocket()
 		if ck >= 0:
