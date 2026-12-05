@@ -361,6 +361,81 @@ vec3 art2(int th, vec2 P, float t, out float e) {
 		float gl = smoothstep(0.05, 0.0, abs(abs(P.y) - 0.86));
 		c = mix(c, vec3(1.0, 0.82, 0.35), gl);
 		e = om * 0.35 + sn + gl * 0.3 + cap * 0.4;
+	} else if (th == 25) {
+		// TEMPESTADE: nuvens carregadas, chuva fina e raios que estouram de tempos em tempos
+		float n = fbm(P * vec2(0.35, 1.2) + vec2(t * 0.25, 0.0));
+		c = mix(vec3(0.03, 0.05, 0.10), vec3(0.32, 0.38, 0.5), n);
+		float rain = smoothstep(0.93, 1.0, hash2(floor(vec2(P.x * 3.0 + P.y * 1.2 - t * 6.0, P.y * 9.0))));
+		c += vec3(0.6, 0.75, 1.0) * rain * 0.3;
+		float cellx = floor(P.x / 6.0);
+		float tk = floor(t * 3.0);
+		float fl = step(0.8, hash(cellx * 3.7 + tk));
+		float lx = mod(P.x, 6.0) - 3.0 + (vnoise(vec2(P.y * 6.0, cellx * 2.0 + tk)) - 0.5) * 1.6;
+		float bolt = smoothstep(0.12, 0.0, abs(lx)) * fl;
+		float halo = exp(-abs(lx) * 2.0) * fl;
+		c += vec3(0.75, 0.88, 1.0) * halo * 0.6 + vec3(1.0) * bolt;
+		e = bolt * 1.2 + halo * 0.5 + rain * 0.2;
+	} else if (th == 26) {
+		// CRISTAL RUBI: prisma lapidado vermelho com facetas que refletem e um brilho correndo por dentro
+		vec2 q = P * vec2(0.8, 1.6);
+		vec2 g = vec2(q.x + q.y * 0.5, q.y);
+		vec2 f = fract(g) - 0.5;
+		float facet = hash2(floor(g) + step(f.x, f.y) * 7.0);
+		c = mix(vec3(0.25, 0.0, 0.03), vec3(0.95, 0.1, 0.2), 0.35 + 0.65 * facet);
+		float ed = min(min(0.5 - abs(f.x), 0.5 - abs(f.y)), abs(f.x - f.y) * 0.7);
+		float edge = smoothstep(0.05, 0.0, ed);
+		c = mix(c, vec3(1.0, 0.7, 0.75), edge * 0.6);
+		float sweep = smoothstep(0.25, 0.0, abs(fract(P.x * 0.08 - t * 0.3) - 0.5) - 0.2);
+		c += vec3(1.0, 0.85, 0.9) * sweep * facet * 0.5;
+		float sp = pow(0.5 + 0.5 * sin(t * 3.0 + facet * 40.0), 20.0);
+		c += vec3(1.0) * sp * 0.6;
+		e = edge * 0.5 + sweep * 0.4 + sp * 0.6;
+	} else if (th == 27) {
+		// CIRCUITO QUÂNTICO: placa escura com trilhas de luz e pulsos de energia correndo nelas
+		c = vec3(0.01, 0.05, 0.06) + vec3(0.0, 0.08, 0.06) * vnoise(P * 2.0);
+		vec2 q = P * vec2(1.2, 2.2);
+		vec2 id = floor(q);
+		vec2 f = fract(q);
+		float r = hash2(id);
+		float hl = smoothstep(0.08, 0.0, abs(f.y - 0.5)) * step(0.45, r);
+		float vl = smoothstep(0.08, 0.0, abs(f.x - 0.5)) * step(r, 0.3);
+		float tr = max(hl, vl);
+		float pd = smoothstep(0.17, 0.12, length(f - 0.5)) * step(0.75, hash2(id + 3.1));
+		vec3 tc = mix(vec3(0.1, 1.0, 0.7), vec3(0.2, 0.7, 1.0), hash2(id + 9.0));
+		c = mix(c, tc * 0.35, tr);
+		float pz = smoothstep(0.15, 0.0, abs(fract(P.x * 0.25 - t * 0.6 + r) - 0.5) - 0.35) * tr;
+		c += tc * pz * 1.2;
+		c = mix(c, vec3(0.9, 0.85, 0.5), pd);
+		e = pz + tr * 0.2 + pd * 0.4;
+	} else if (th == 28) {
+		// ECLIPSE: céu negro estrelado, sol coberto com a coroa de fogo e o "anel de diamante" girando
+		c = vec3(0.01, 0.0, 0.02) + vec3(1.0) * twinkle(P * 2.0, 0.12, t) * 0.8;
+		vec2 lc = vec2(mod(P.x, 5.0) - 2.5, P.y * 1.15);
+		float r = length(lc);
+		float ang = atan(lc.y, lc.x);
+		float cor = exp(-max(r - 0.62, 0.0) * 5.0) * (0.55 + 0.45 * vnoise(vec2(ang * 3.0 + 9.0, t * 0.8))) * step(0.6, r);
+		c += mix(vec3(1.0, 0.45, 0.05), vec3(1.0, 0.9, 0.6), cor) * cor;
+		float disc = smoothstep(0.62, 0.58, r);
+		c = mix(c, vec3(0.0), disc);
+		float rim = smoothstep(0.04, 0.0, abs(r - 0.62));
+		float dia = exp(-length(lc - 0.62 * vec2(cos(t * 0.6), sin(t * 0.6))) * 9.0);
+		c += vec3(1.0, 0.95, 0.85) * (rim * 0.8 + dia * 1.2);
+		e = cor * 0.6 + rim * 0.6 + dia;
+	} else if (th == 29) {
+		// SUPREMO: platina escovada com arabescos gravados, safiras incrustadas e reflexo correndo
+		float br = 0.82 + 0.1 * hash(floor(P.y * 40.0 + 30.0)) + 0.05 * sin(P.x * 3.0);
+		c = vec3(0.62, 0.66, 0.74) * br;
+		float fil = smoothstep(0.08, 0.0, abs(P.y - 0.55 * sin(P.x * 1.1)) - 0.02) + smoothstep(0.08, 0.0, abs(P.y + 0.55 * sin(P.x * 1.1)) - 0.02);
+		float curl = smoothstep(0.06, 0.0, abs(length(vec2(fract(P.x * 0.55) - 0.5, P.y * 0.45)) - 0.22));
+		c = mix(c, vec3(0.14, 0.17, 0.26), clamp(fil + curl * 0.8, 0.0, 1.0) * 0.85);
+		c += vec3(0.25, 0.3, 0.4) * smoothstep(0.1, 0.0, abs(P.y - 0.55 * sin(P.x * 1.1) - 0.09)) * 0.6;
+		vec2 gc = vec2(mod(P.x, 2.8) - 1.4, P.y);
+		float gem = smoothstep(0.24, 0.18, length(gc * vec2(1.0, 1.3)));
+		vec3 gcol = mix(vec3(0.05, 0.2, 0.75), vec3(0.5, 0.8, 1.0), smoothstep(0.2, 0.0, length(gc - vec2(-0.06, 0.08))));
+		c = mix(c, gcol, gem);
+		float sweep = smoothstep(0.2, 0.0, abs(fract(P.x * 0.06 - t * 0.25) - 0.5) - 0.42);
+		c += vec3(1.0) * sweep * 0.45;
+		e = sweep * 0.45 + gem * 0.6;
 	} else {
 		// INFINITO: diamante com facetas de arco-íris, símbolos ∞ brilhando e brilhos
 		vec2 q = P * vec2(0.9, 1.5);
@@ -459,6 +534,28 @@ vec3 grip2(int th, vec2 P, float t, out float e) {
 		float sm = smoothstep(0.05, 0.0, abs(dd - 0.5));
 		c = mix(c, vec3(1.0, 0.85, 0.4), sm * 0.8);
 		e = sm * 0.3;
+	} else if (th == 25) {
+		c = vec3(0.05, 0.06, 0.09) * (0.75 + 0.5 * smoothstep(0.0, 0.5, dd));
+		float tk = floor(t * 3.0);
+		float b = step(0.85, hash(floor(P.x * 0.5) + tk * 1.7)) * smoothstep(0.1, 0.0, abs(P.y - (vnoise(vec2(P.x * 4.0, tk)) - 0.5) * 1.2));
+		c += vec3(0.7, 0.85, 1.0) * b;
+		e = b;
+	} else if (th == 26) {
+		c = mix(vec3(0.3, 0.0, 0.04), vec3(0.8, 0.08, 0.15), smoothstep(0.0, 0.5, dd));
+		e = 0.1;
+	} else if (th == 27) {
+		c = vec3(0.02, 0.07, 0.07) * (0.8 + 0.4 * smoothstep(0.0, 0.5, dd));
+		float pd = smoothstep(0.2, 0.1, length(fract(P * vec2(0.8, 1.6)) - 0.5));
+		c = mix(c, vec3(0.85, 0.75, 0.4), pd * 0.8);
+		e = pd * 0.2;
+	} else if (th == 28) {
+		c = vec3(0.03, 0.02, 0.03) * (0.8 + 0.4 * smoothstep(0.0, 0.5, dd));
+		float em = step(0.93, hash2(floor(P * vec2(2.0, 4.0)))) * (0.5 + 0.5 * sin(t * 4.0 + P.x));
+		c += vec3(1.0, 0.45, 0.1) * em;
+		e = em;
+	} else if (th == 29) {
+		c = vec3(0.8, 0.84, 0.9) * (0.7 + 0.3 * smoothstep(0.0, 0.5, dd));
+		e = 0.05;
 	} else {
 		float h = fract(P.x * 0.08 + P.y * 0.25 - t * 0.25);
 		c = mix(vec3(0.95), hue(h), 0.75) * (0.7 + 0.3 * tri(P.x * 0.6 + P.y * 0.3));

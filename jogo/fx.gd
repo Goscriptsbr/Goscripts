@@ -120,6 +120,16 @@ static func draw(cn, ca, kind: String, t: float, ang: float, sc: float) -> void:
 			_phoenix(cn, ca, t, ax, pp, sc)
 		"storm":
 			_storm(cn, ca, t, ax, pp, sc)
+		"raincloud":
+			_raincloud(cn, ca, t, ax, pp, sc)
+		"prism":
+			_prism(cn, ca, t, ax, pp, sc)
+		"circuit":
+			_circuit(cn, ca, t, ax, pp, sc)
+		"corona":
+			_corona(cn, ca, t, ax, pp, sc)
+		"laurel":
+			_laurel(cn, ca, t, ax, pp, sc)
 		"blade":
 			_blade(cn, ca, t, ax, pp, sc)
 		"moon":
@@ -358,6 +368,109 @@ static func _storm(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> voi
 			pts.append(cur)
 		ca.draw_polyline(pts, Color(0.5, 0.6, 1.0, 0.3), 6.0 * sc)
 		ca.draw_polyline(pts, Color(1.0, 0.97, 0.7, 0.95), 1.8 * sc)
+
+
+# ---- efeitos exclusivos dos tacos do passe 110-150
+# TEMPESTADE: nuvenzinha escura com chuva caindo e um raio de vez em quando
+static func _raincloud(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
+	var c := ax * 22.0 * sc
+	for i in 5:
+		var o := Vector2((float(i) - 2.0) * 7.0, -absf(float(i) - 2.0) * -2.0 - 4.0) * sc
+		cn.draw_circle(c + o, (9.0 - absf(float(i) - 2.0)) * sc, Color(0.32, 0.36, 0.46, 0.95))
+	cn.draw_circle(c + Vector2(-4, -8) * sc, 7.0 * sc, Color(0.46, 0.5, 0.6, 0.95))
+	for k in 7:
+		var x := (hsh(float(k) * 3.1) - 0.5) * 30.0
+		var ph := fposmod(t * 1.6 + hsh(float(k) * 7.7), 1.0)
+		var p := c + Vector2(x, 6.0 + ph * 26.0) * sc
+		ca.draw_line(p, p + Vector2(-1.5, 5.0) * sc, Color(0.6, 0.8, 1.0, 0.8 * (1.0 - ph)), 1.6 * sc)
+	if fposmod(t, 2.2) < 0.18:
+		var pts := PackedVector2Array([c + Vector2(0, 4) * sc])
+		var cur: Vector2 = pts[0]
+		for s2 in 4:
+			cur += Vector2((hsh(floorf(t * 5.0) + float(s2)) - 0.5) * 10.0, 7.0) * sc
+			pts.append(cur)
+		ca.draw_polyline(pts, Color(0.7, 0.85, 1.0, 0.4), 5.0 * sc)
+		ca.draw_polyline(pts, Color(1, 1, 0.9, 1.0), 1.6 * sc)
+
+
+# CRISTAL RUBI: cristal vermelho lapidado girando, com raios de luz saindo
+static func _prism(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
+	var c := ax * 24.0 * sc
+	for k in 6:
+		var a := t * 0.8 + float(k) * TAU / 6.0
+		var d := Vector2.from_angle(a)
+		ca.draw_colored_polygon(PackedVector2Array([c + d.orthogonal() * 2.5 * sc, c + d * 40.0 * sc, c - d.orthogonal() * 2.5 * sc]), Color(1.0, 0.35, 0.45, 0.10 + 0.08 * sin(t * 3.0 + float(k))))
+	var w := 13.0 * sc * (0.75 + 0.25 * cos(t * 1.7))
+	var h := 18.0 * sc
+	var top := c + Vector2(0, -h)
+	var bot := c + Vector2(0, h)
+	var l := c + Vector2(-w, 0)
+	var r := c + Vector2(w, 0)
+	var mid := c + Vector2(w * sin(t * 1.7) * 0.6, 0)
+	cn.draw_colored_polygon(PackedVector2Array([top, l, mid]), Color("b3122a"))
+	cn.draw_colored_polygon(PackedVector2Array([top, mid, r]), Color("ff3b56"))
+	cn.draw_colored_polygon(PackedVector2Array([bot, mid, l]), Color("7a0618"))
+	cn.draw_colored_polygon(PackedVector2Array([bot, r, mid]), Color("d81e3c"))
+	cn.draw_polyline(PackedVector2Array([top, l, bot, r, top]), Color(1, 0.8, 0.85, 0.8), 1.2 * sc)
+	ca.draw_circle(top + Vector2(2, 5) * sc, 2.5 * sc, Color(1, 1, 1, 0.5 + 0.5 * sin(t * 4.0)))
+
+
+# CIRCUITO QUÂNTICO: núcleo com trilhas em ângulo reto e pulsos de luz correndo para fora
+static func _circuit(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
+	var c := ax * 22.0 * sc
+	for k in 6:
+		var a := float(k) * TAU / 6.0 + 0.3
+		var d := Vector2.from_angle(a)
+		var bend := d.rotated(PI / 4.0 * (1.0 if k % 2 == 0 else -1.0))
+		var p1 := c + d * 14.0 * sc
+		var p2 := p1 + bend * 16.0 * sc
+		cn.draw_line(c, p1, Color(0.1, 0.9, 0.7, 0.75), 2.0 * sc)
+		cn.draw_line(p1, p2, Color(0.1, 0.9, 0.7, 0.75), 2.0 * sc)
+		cn.draw_circle(p2, 3.0 * sc, Color("e8d27a"))
+		var ph := fposmod(t * 1.2 + float(k) * 0.17, 1.0)
+		var pz: Vector2 = c.lerp(p1, minf(1.0, ph * 2.0)) if ph < 0.5 else p1.lerp(p2, (ph - 0.5) * 2.0)
+		ca.draw_circle(pz, 4.0 * sc, Color(0.4, 1.0, 0.85, 0.9))
+	var q := PackedVector2Array([c + Vector2(-7, -7) * sc, c + Vector2(7, -7) * sc, c + Vector2(7, 7) * sc, c + Vector2(-7, 7) * sc])
+	cn.draw_colored_polygon(q, Color(0.03, 0.12, 0.12))
+	cn.draw_polyline(q + PackedVector2Array([q[0]]), Color(0.2, 1.0, 0.8, 0.9), 1.5 * sc)
+	ca.draw_circle(c, 5.0 * sc, Color(0.3, 1.0, 0.8, 0.5 + 0.4 * sin(t * 5.0)))
+
+
+# ECLIPSE: disco negro com a coroa de fogo tremulando e o "anel de diamante" girando
+static func _corona(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
+	var c := ax * 24.0 * sc
+	var R := 15.0 * sc
+	for k in 24:
+		var a := float(k) * TAU / 24.0
+		var ln := R * (1.35 + 0.45 * hsh(float(k) * 1.7 + floorf(t * 6.0) * 0.13) + 0.15 * sin(t * 3.0 + float(k)))
+		ca.draw_line(c + Vector2.from_angle(a) * R, c + Vector2.from_angle(a) * ln, Color(1.0, 0.55, 0.12, 0.55), 3.0 * sc)
+	ca.draw_circle(c, R * 1.25, Color(1.0, 0.7, 0.3, 0.25))
+	cn.draw_circle(c, R, Color(0.0, 0.0, 0.0))
+	cn.draw_arc(c, R, 0, TAU, 36, Color(1.0, 0.85, 0.6, 0.9), 1.4 * sc)
+	var dp := c + Vector2.from_angle(t * 0.9) * R
+	ca.draw_circle(dp, 6.0 * sc, Color(1, 0.95, 0.85, 0.5))
+	ca.draw_circle(dp, 2.6 * sc, Color.WHITE)
+
+
+# SUPREMO: coroa de louros de platina com uma estrela de safira flutuando no centro
+static func _laurel(cn, ca, t: float, ax: Vector2, pp: Vector2, sc: float) -> void:
+	var c := ax * 24.0 * sc
+	ca.draw_circle(c, 30.0 * sc, Color(0.6, 0.85, 1.0, 0.10 + 0.05 * sin(t * 2.0)))
+	for side: float in [-1.0, 1.0]:
+		for k in 6:
+			var a := PI * 0.5 + side * (0.35 + float(k) * 0.38)
+			var p := c + Vector2.from_angle(a) * 18.0 * sc
+			var dir := Vector2.from_angle(a + side * PI * 0.5)
+			var leaf := PackedVector2Array([p - dir * 5.0 * sc, p + dir.orthogonal() * 2.6 * sc, p + dir * 5.0 * sc, p - dir.orthogonal() * 2.6 * sc])
+			cn.draw_colored_polygon(leaf, Color(0.86, 0.9, 0.96) if k % 2 == 0 else Color(0.7, 0.76, 0.86))
+	var st := PackedVector2Array()
+	var bob := sin(t * 2.0) * 2.0 * sc
+	for k in 10:
+		var rr := (9.0 if k % 2 == 0 else 4.0) * sc
+		st.append(c + Vector2(0, bob) + Vector2.from_angle(-PI / 2.0 + float(k) * TAU / 10.0 + t * 0.5) * rr)
+	cn.draw_colored_polygon(st, Color("2a6fe0"))
+	cn.draw_polyline(st + PackedVector2Array([st[0]]), Color("bfe2ff"), 1.2 * sc)
+	ca.draw_circle(c + Vector2(-2, -3) * sc + Vector2(0, bob), 2.0 * sc, Color(1, 1, 1, 0.8))
 
 
 static func ang_of(v: Vector2) -> float:
