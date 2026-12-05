@@ -31,6 +31,10 @@ const playersDir = players;
 const saves = new Map(); // (modo arquivo) code -> {tok, pass, save, at, gsub, gmail}
 const gIndex = new Map(); // conta Google (sub) -> código do jogador
 let reports = []; // denúncias de jogadores (o dono vê dentro do jogo)
+// desempenho real em cada celular (o jogo manda um resumo no fim de cada partida; o dono vê nos Ajustes)
+let perfDev = {};   // modelo -> {model, gpu, n, fps, slow, hpm, worst, lite}
+let perfTab = {};   // "mesa X" / "borda Y" -> {n, fps, hpm}
+let perfTotal = 0;
 const OWNER_CODE = "LP34RB";
 try {
   const d = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
@@ -38,6 +42,7 @@ try {
   for (const [k, v] of d.mailbox || []) mailbox.set(k, v);
   for (const [k, v] of d.saves || []) { saves.set(k, v); if (v && v.gsub) gIndex.set(v.gsub, k); }
   if (Array.isArray(d.reports)) reports = d.reports;
+  if (d.perf) { perfDev = d.perf.dev || {}; perfTab = d.perf.tab || {}; perfTotal = d.perf.total || 0; }
   console.log("cadastro carregado: " + players.size + " jogadores");
 } catch (e) {}
 
@@ -680,7 +685,7 @@ function saveSoon() {
   saveTimer = setTimeout(() => {
     saveTimer = null;
     if (SB) { sbFlush(); return; }
-    const d = JSON.stringify({ players: [...players], mailbox: [...mailbox], saves: [...saves], reports });
+    const d = JSON.stringify({ players: [...players], mailbox: [...mailbox], saves: [...saves], reports, perf: { dev: perfDev, tab: perfTab, total: perfTotal } });
     fs.writeFile(DATA_FILE + ".tmp", d, (err) => { if (!err) fs.rename(DATA_FILE + ".tmp", DATA_FILE, () => {}); });
   }, 3000);
 }
@@ -1420,6 +1425,49 @@ function onMsg(c, op, payload) {
       c.cheatT = now;
       const o = clients.get(who);
       cheatFlag(who, o ? o.name : "", String(m.why || "").slice(0, 80) + " — detectado por " + c.code);
+      break;
+    }
+    case "perf": { // resumo de desempenho de uma partida (média móvel por celular e por mesa)
+      if (!c.code) return;
+      const tnow = Date.now();
+      if (c.perfT && tnow - c.perfT < 20000) return; // no máximo 1 a cada 20 s por jogador
+      c.perfT = tnow;
+      const fps = Math.max(1, Math.min(240, Number(m.fps) || 0));
+      const slow = Math.max(0, Math.min(100, Number(m.slow) || 0));
+      const hpm = Math.max(0, Math.min(600, Number(m.hpm) || 0));
+      const worst = Math.max(0, Math.min(60000, m.worst | 0));
+      const model = String(m.model || "?").replace(/[^\w .+\-()]/g, "").slice(0, 40) || "?";
+      const gpu = String(m.gpu || "?").replace(/[^\w .+\-()]/g, "").slice(0, 40);
+      const add = (o, k, extra) => {
+        const e = o[k] || (o[k] = { n: 0, fps: 0, slow: 0, hpm: 0, worst: 0 });
+        e.n++;
+        const w = 1 / Math.min(e.n, 50); // média dos últimos ~50
+        e.fps += (fps - e.fps) * w; e.slow += (slow - e.slow) * w; e.hpm += (hpm - e.hpm) * w;
+        e.worst = Math.max(e.worst * 0.98, worst);
+        if (extra) Object.assign(e, extra);
+      };
+      if (Object.keys(perfDev).length < 2000 || perfDev[model]) add(perfDev, model, { model, gpu, lite: !!m.lite });
+      for (const [p, v] of [["mesa ", m.felt], ["borda ", m.rail]]) {
+        const k = p + String(v || "").replace(/[^\w]/g, "").slice(0, 30);
+        if (Object.keys(perfTab).length < 1000 || perfTab[k]) add(perfTab, k);
+      }
+      perfTotal++;
+      saveSoon();
+      break;
+    }
+    case "perf_get": { // só o dono do jogo
+      if (c.code !== OWNER_CODE || typeof m.tok !== "string") return;
+      (async () => {
+        const row = await getSave(c.code);
+        if (!row || row.tok !== m.tok) return sendJ(c, { t: "perf_r", dev: [], err: "Senha do aparelho não confere." });
+        if (m.clear) { perfDev = {}; perfTab = {}; perfTotal = 0; saveSoon(); }
+        const r1 = (x) => Math.round(x * 10) / 10;
+        const dev = Object.values(perfDev).sort((a, b) => a.fps - b.fps).slice(0, 80)
+          .map((e) => ({ model: e.model, gpu: e.gpu, n: e.n, fps: r1(e.fps), slow: r1(e.slow), hpm: r1(e.hpm), worst: Math.round(e.worst), lite: e.lite }));
+        const tables = Object.entries(perfTab).filter(([k, e]) => e.n >= 2).sort((a, b) => a[1].fps - b[1].fps).slice(0, 40)
+          .map(([k, e]) => ({ k, n: e.n, fps: r1(e.fps), hpm: r1(e.hpm) }));
+        sendJ(c, { t: "perf_r", dev, tables, total: perfTotal });
+      })();
       break;
     }
     case "reports_get": { // só o dono do jogo

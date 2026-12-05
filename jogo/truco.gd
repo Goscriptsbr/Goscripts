@@ -691,6 +691,8 @@ func _show_over() -> void:
 		game.net.world_send({"t": "mresult", "team": winner})
 	if netmode != "":
 		game.mission_event("online", 1)
+		if won:
+			game.mission_event("online_win", 1)
 		r = 60 if won else 15
 		if won:
 			game.save.truco_wins = int(game.save.get("truco_wins", 0)) + 1

@@ -489,7 +489,7 @@ func refresh_top() -> void:
 		var pp: int = game.pass_pending()
 		_set_badge(pass_top_btn, str(pp) if pp > 0 else "")
 	level_lbl.text = "Nível %d" % game.player_level()
-	level_bar.value = game.xp() % 100
+	level_bar.value = int(game.xp_norm()) % 100
 
 
 # ---------------------------------------------------------------- telas
@@ -743,6 +743,7 @@ func _build_main() -> void:
 	screens["main"] = s
 	var bg := TextureRect.new()
 	bg.texture = load("res://assets/menu_bg.jpg")
+	opaque_screens["main"] = true  # fundo cheio: a mesa atrás não é desenhada
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -768,6 +769,8 @@ func _build_main() -> void:
 	bok.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bok.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bok.draw.connect(func():
+		if game.lite():
+			return
 		var sz := bok.size
 		for i in 12:
 			var fi := float(i)
@@ -805,7 +808,7 @@ func _build_main() -> void:
 	snow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	snow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	snow.draw.connect(func():
-		if not game.event_active():
+		if not game.event_active() or game.lite():
 			return
 		var sz := snow.size
 		for i in 46:
@@ -1262,6 +1265,8 @@ func menu_card(title: String, sub: String, col: Color, art: Callable) -> Button:
 
 # arte = imagem preenchendo o espaço sem esticar (corta as sobras) + escurecido embaixo
 func _art_tex(c: Control, r: Rect2, tex: Texture2D) -> void:
+	if tex == null:
+		return
 	var ts := tex.get_size()
 	var ar := r.size.x / r.size.y
 	var src := Rect2(Vector2.ZERO, ts)
@@ -1633,7 +1638,11 @@ func _icon(c: Control, kind: String, w: float, col: Color) -> void:
 		c.draw_circle(ctr + Vector2(-74, 0), 13, Color("f4f4ee"))
 
 
+var opaque_screens := {}  # telas com fundo cheio: a mesa atrás não precisa ser desenhada
+
+
 func add_bg(sname: String, tex_path: String, dark: float = 0.25) -> void:
+	opaque_screens[sname] = true
 	var scr: Control = screens[sname]
 	var bg := TextureRect.new()
 	bg.texture = load(tex_path)
@@ -3999,7 +4008,7 @@ func _build_passe() -> void:
 	pass_row = HBoxContainer.new()
 	pass_row.add_theme_constant_override("separation", 12)
 	pass_scroll.add_child(pass_row)
-	v.add_child(mk_lbl("Ganhe XP jogando: vitória +35  •  derrota +15  •  a cada 100 XP você sobe um nível", 16, Color(1, 1, 1, 0.6)))
+	v.add_child(mk_lbl("Ganhe XP jogando: vitória +35  •  derrota +15   |   níveis 1-100: 100 XP  •  101-125: 250 XP  •  126-150: 350 XP", 16, Color(1, 1, 1, 0.6)))
 	var back := mk_btn("◀  VOLTAR", 240, 58, GRAY, 26)
 	back.pressed.connect(show_screen.bind("main"))
 	v.add_child(back)
@@ -4009,8 +4018,9 @@ func _pass_refresh() -> void:
 	for c in pass_row.get_children():
 		c.queue_free()
 	var lvl: int = game.player_level()
-	pass_head.text = "%s  •  termina em %d dias   •   Seu nível: %d   •   %d/100 XP" % [str(game.SEASON.name), game.season_days_left(), lvl, game.xp() % 100]
-	pass_bar.value = game.xp() % 100
+	var xl: Vector2i = game.xp_in_level()
+	pass_head.text = "%s  •  termina em %d dias   •   Seu nível: %d   •   %d/%d XP" % [str(game.SEASON.name), game.season_days_left(), lvl, xl.x, xl.y]
+	pass_bar.value = int(game.xp_norm()) % 100
 	var first := -1
 	for lv in range(2, game.PASS_MAX + 1):
 		var r: Dictionary = game.pass_reward(lv)
@@ -4345,7 +4355,8 @@ func _process(delta: float) -> void:
 	presence_t += delta
 	if presence_t > 15.0:
 		presence_t = 0.0
-		if cur != "amigos":
+		# na partida (cur == "") não atualiza a lista de amigos por trás: só no menu
+		if cur != "amigos" and cur != "":
 			presence_poll()
 	if cur == "amigos":
 		friends_t += delta
@@ -4513,6 +4524,8 @@ func rare_color(r: String) -> Color:
 			return Color("ff6af0")
 		"EVENTO":
 			return Color("ff4a4a")
+		"SUPREMO":
+			return Color("9fdcff")
 	return Color("4fc3ff")
 
 
@@ -5063,6 +5076,8 @@ func _build_settings() -> void:
 	sfx_btn = _set_row(rv, "sfx", "Sons do jogo", "Tacadas, cartas e efeitos", "snd")
 	vib_btn = _set_row(rv, "vib", "Vibração", "Treme ao acertar e ganhar", "vib")
 	tfx_btn = _set_row(rv, "table_fx", "Animação da mesa", "Efeitos das mesas animadas", "fx")
+	_set_row(rv, "gfx_lite", "Modo leve", "Para celular mais simples: tira animações", "fx")
+	_set_row(rv, "show_fps", "Mostrar FPS", "Contador de quadros no canto da tela", "fx")
 	hear_btn = _set_row(rv, "voice_hear", "Ouvir a voz dos outros", "Chat de voz nas partidas", "ear")
 	var mrow := HBoxContainer.new()
 	mrow.add_theme_constant_override("separation", 8)
@@ -5097,6 +5112,7 @@ func _build_settings() -> void:
 	v.add_child(lrow)
 	var lks: Array = [["Termos de Uso", "https://goscripts.com.br/sinucou/termos/"], ["Política de Privacidade", "https://goscripts.com.br/sinucou/privacidade/"], ["Bloqueados", "#blk"], ["Excluir minha conta", "#del"]]
 	lks.append(["Denúncias", "#rep"])  # só aparece para o dono (ver _settings_refresh)
+	lks.append(["Desempenho", "#perf"])
 	for lk in lks:
 		var lb := LinkButton.new()
 		lb.text = str(lk[0])
@@ -5109,11 +5125,14 @@ func _build_settings() -> void:
 		lrow.add_child(lb)
 		if url == "#rep":
 			set_rep_lb = lb
+		if url == "#perf":
+			set_perf_lb = lb
 	_settings_refresh()
 
 
 var set_avc: Control
 var set_rep_lb: LinkButton
+var set_perf_lb: LinkButton
 
 
 func _settings_link(url: String) -> void:
@@ -5123,6 +5142,8 @@ func _settings_link(url: String) -> void:
 		game.safety.delete_flow()
 	elif url == "#rep":
 		game.safety.open_reports()
+	elif url == "#perf":
+		game.safety.open_perf()
 	else:
 		OS.shell_open(url)
 
@@ -5579,6 +5600,8 @@ func _toggle(k: String) -> void:
 func _settings_refresh() -> void:
 	if set_rep_lb != null and is_instance_valid(set_rep_lb):
 		set_rep_lb.visible = game.safety != null and game.safety.is_owner()
+	if set_perf_lb != null and is_instance_valid(set_perf_lb):
+		set_perf_lb.visible = game.safety != null and game.safety.is_owner()
 	if name_edit != null and not name_edit.has_focus():
 		name_edit.text = str(game.save.get("name", ""))
 	for b in set_rows:
@@ -6186,10 +6209,10 @@ func show_over() -> void:
 	over_xp.visible = show_xp
 	over_lvl.visible = show_xp
 	over_xp_from = float(game.xp_before)
-	over_xp_to = float(game.xp())
+	over_xp_to = game.xp_norm()
 	over_xp_shown = over_xp_from
 	over_lvl_up = game.player_level() > game.lvl_before
-	over_lvl.text = "NÍVEL %d   •   +%d XP" % [game.lvl_before, int(over_xp_to - over_xp_from)]
+	over_lvl.text = "NÍVEL %d   •   +%d XP" % [game.lvl_before, maxi(0, game.xp() - game.xp_raw_before)]
 	over_coins.text = "+0"
 	over_rank.visible = false
 	over_rematch.visible = game.mode != game.Mode.ONLINE or (not game.net4 and not in_lobby() and not game.tour_active())
@@ -6388,13 +6411,19 @@ func _stake_paint(key: String) -> void:
 func _build_missoes() -> void:
 	var v := mk_screen("missoes", 12)
 	add_bg("missoes", "res://assets/menu_bg.jpg", 0.2)
-	v.add_child(mk_lbl("MISSÕES DO DIA", 50, Color("f4c542"), 10))
+	v.add_child(mk_lbl("MISSÕES DO DIA", 42, Color("f4c542"), 10))
 	mis_head = mk_lbl("", 18, Color(1, 1, 1, 0.8), 3)
 	v.add_child(mis_head)
+	# 5 missões por dia: lista com rolagem (cabe em qualquer tela)
+	var msc := ScrollContainer.new()
+	msc.custom_minimum_size = Vector2(980, 470)
+	msc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	msc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(msc)
 	mis_box = VBoxContainer.new()
-	mis_box.add_theme_constant_override("separation", 12)
-	mis_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(mis_box)
+	mis_box.add_theme_constant_override("separation", 10)
+	mis_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	msc.add_child(mis_box)
 	var back := mk_btn("◀  VOLTAR", 240, 58, GRAY, 26)
 	back.pressed.connect(show_screen.bind("main"))
 	v.add_child(back)
@@ -6411,27 +6440,27 @@ func _missoes_refresh() -> void:
 		var row := PanelContainer.new()
 		var done: bool = int(m.prog) >= int(m.n)
 		var claimed: bool = bool(m.claimed)
-		row.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.9), 22, GOLD if done and not claimed else Color(1, 1, 1, 0.18), 3 if done and not claimed else 2, 10))
+		row.add_theme_stylebox_override("panel", sbox(Color(0.02, 0.05, 0.08, 0.9), 18, GOLD if done and not claimed else Color(1, 1, 1, 0.18), 3 if done and not claimed else 2, 6))
 		mis_box.add_child(row)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 18)
-		row.add_child(margin(h, 14))
+		row.add_child(margin(h, 8))
 		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 6)
+		col.add_theme_constant_override("separation", 4)
 		col.custom_minimum_size = Vector2(560, 0)
 		h.add_child(col)
-		var tl := mk_lbl(str(m.txt), 24, Color.WHITE, 3)
+		var tl := mk_lbl(str(m.txt), 20, Color.WHITE, 3)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		col.add_child(tl)
 		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(560, 16)
+		pb.custom_minimum_size = Vector2(560, 12)
 		pb.show_percentage = false
 		pb.max_value = int(m.n)
 		pb.value = int(m.prog)
 		pb.add_theme_stylebox_override("background", sbox(Color(0, 0, 0, 0.55), 8))
 		pb.add_theme_stylebox_override("fill", sbox(GREEN if done else BLUE, 8))
 		col.add_child(pb)
-		var pl := mk_lbl("%d / %d" % [int(m.prog), int(m.n)], 16, Color(1, 1, 1, 0.7))
+		var pl := mk_lbl("%d / %d" % [int(m.prog), int(m.n)], 14, Color(1, 1, 1, 0.7))
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		col.add_child(pl)
 		var rw := HBoxContainer.new()
@@ -6443,16 +6472,16 @@ func _missoes_refresh() -> void:
 		h.add_child(rw)
 		var b: Button
 		if claimed:
-			b = mk_btn("FEITO ✓", 190, 60, GRAY, 22)
+			b = mk_btn("FEITO ✓", 180, 50, GRAY, 20)
 			b.disabled = true
 		elif done:
-			b = mk_btn("COLETAR", 190, 60, GREEN, 24)
+			b = mk_btn("COLETAR", 180, 50, GREEN, 22)
 			var mid := str(m.id)
 			b.pressed.connect(func():
 				game.mission_claim(mid)
 				_missoes_refresh())
 		else:
-			b = mk_btn("EM ANDAMENTO", 190, 60, Color(0.12, 0.16, 0.22), 18)
+			b = mk_btn("EM ANDAMENTO", 180, 50, Color(0.12, 0.16, 0.22), 16)
 			b.disabled = true
 		h.add_child(b)
 

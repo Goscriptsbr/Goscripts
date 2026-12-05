@@ -91,6 +91,9 @@ const FELTS := [
 	{"id": "ametista", "name": "Cristal Ametista", "price": 0, "pass": 70, "light": Color("8a63e0"), "dark": Color("2a1260"), "pat": 6, "accent": Color("f3e8ff"), "accent2": Color("ffd6ff"), "tag": "Exclusiva do Passe"},
 	{"id": "bordo_real", "name": "Bordô Real", "price": 0, "pass": 35, "light": Color("7a1830"), "dark": Color("2a0610"), "pat": 7, "accent": Color("d4af37"), "accent2": Color("fff2c0"), "tag": "Exclusiva do Passe"},
 	{"id": "petroleo", "name": "Azul Petróleo", "price": 0, "pass": 65, "light": Color("0f4a5a"), "dark": Color("03161c"), "pat": 7, "accent": Color("7fe3ff"), "accent2": Color("ffffff"), "tag": "Exclusiva do Passe"},
+	{"id": "galaxia_profunda", "name": "Galáxia Profunda", "price": 0, "pass": 105, "light": Color("1a1240"), "dark": Color("05030f"), "pat": 9, "accent": Color("7fe3ff"), "accent2": Color("ff6ad5"), "edge": "neon", "tag": "Exclusiva do Passe"},
+	{"id": "rubi_imperial", "name": "Rubi Imperial", "price": 0, "pass": 125, "light": Color("6a0a1a"), "dark": Color("1f0207"), "pat": 7, "accent": Color("ffd34a"), "accent2": Color("ffb3c0"), "rail": "rb_ouro", "edge": "gold", "tag": "Exclusiva do Passe"},
+	{"id": "ouro_negro", "name": "Ouro Negro", "price": 0, "pass": 145, "light": Color("1c1a16"), "dark": Color("050404"), "pat": 5, "accent": Color("ffc93c"), "accent2": Color("fff2a6"), "rail": "rb_obsidiana", "edge": "gold", "tag": "Exclusiva do Passe"},
 	{"id": "realeza", "name": "Realeza Dourada", "price": 0, "pass": 95, "light": Color("3a0f5a"), "dark": Color("12031f"), "pat": 7, "accent": Color("ffd34a"), "accent2": Color("fff2a6"), "rail": "rb_ouro", "tag": "Exclusiva do Passe"},
 	{"id": "pordosol", "name": "Pôr do Sol", "price": 850, "light": Color("3a1a3c"), "dark": Color("140818"), "pat": 8, "accent": Color("ff8a3d"), "accent2": Color("7b2f7a"), "tag": "Céu laranja e sol na água"},
 	{"id": "oceano_m", "name": "Oceano Profundo", "price": 900, "light": Color("0d5f86"), "dark": Color("031a2e"), "pat": 9, "accent": Color("9ff6ff"), "accent2": Color("0a3f66"), "tag": "Luz dançando na água"},
@@ -126,6 +129,8 @@ const RAILS := [
 	{"id": "rb_natal", "name": "Pisca-Pisca", "price": 2500, "event": "natal26", "c1": Color("1f5a2c"), "c2": Color("0a2a12"), "trim": Color("ffd34a"), "mat": 1, "edge": "natal", "tag": "Luzinhas de Natal piscando na madeira"},
 	{"id": "rb_bronze", "name": "Bronze Antigo", "price": 0, "pass": 15, "c1": Color("c88a4a"), "c2": Color("5a3412"), "trim": Color("ffd9a0"), "mat": 2, "tag": "Exclusiva do Passe"},
 	{"id": "rb_esmeralda", "name": "Esmeralda e Ouro", "price": 0, "pass": 45, "c1": Color("1f7a4c"), "c2": Color("06301c"), "trim": Color("e3b341"), "mat": 1, "tag": "Exclusiva do Passe"},
+	{"id": "rb_obsidiana", "name": "Obsidiana", "price": 0, "pass": 115, "c1": Color("1a1424"), "c2": Color("050308"), "trim": Color("b07cff"), "mat": 2, "edge": "electric", "tag": "Exclusiva do Passe"},
+	{"id": "rb_neon_roxo", "name": "Neon Roxo", "price": 0, "pass": 135, "c1": Color("2a0a4a"), "c2": Color("0e0418"), "trim": Color("ff6ad5"), "mat": 2, "edge": "neon", "tag": "Exclusiva do Passe"},
 	{"id": "rb_platina", "name": "Platina", "price": 0, "pass": 75, "c1": Color("e6e9ee"), "c2": Color("7d8590"), "trim": Color("ffffff"), "mat": 2, "edge": "ice", "tag": "Exclusiva do Passe"},
 ]
 # aim = tamanho da projeção da mira | pow = força máxima | prec = precisão | spin = controle de efeito
@@ -154,6 +159,11 @@ const CUES := [
 	{"id": "t1_lenda", "name": "T1 Lenda", "price": 0, "season": 1, "tier": 7, "shaft": Color("fffbe8"), "butt": Color("1a1206"), "butt2": Color("ffcf3a"), "accent": Color("ffffff"), "ring": Color("ffe08a"), "wrap": Color("0c0802"), "pat": 2, "shine": 1, "aim": 6.5, "pow": 6.5, "prec": 6.5, "spin": 6.5, "fx": "infinity", "rare": "TEMPORADA"},
 	{"id": "gelo_eterno", "name": "Gelo Eterno", "price": 0, "pass": 80, "shaft": Color("f2fbff"), "butt": Color("0c3a6a"), "butt2": Color("bff0ff"), "accent": Color("ffffff"), "ring": Color("dff6ff"), "wrap": Color("041424"), "pat": 6, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 4, "fx": "ice", "rare": "LENDÁRIO"},
 	{"id": "nebulosa", "name": "Nebulosa", "price": 0, "pass": 90, "shaft": Color("f6f0ff"), "butt": Color("2a0a4a"), "butt2": Color("ff6ad5"), "accent": Color("7fe3ff"), "ring": Color("e0c8ff"), "wrap": Color("0e0418"), "pat": 8, "shine": 1, "aim": 5, "pow": 5, "prec": 5, "spin": 5, "fx": "galaxy", "rare": "MÍTICO"},
+	{"id": "tempestade", "name": "Tempestade", "price": 0, "pass": 110, "shaft": Color("eef6ff"), "butt": Color("0a1a3a"), "butt2": Color("5fb4ff"), "accent": Color("ffffff"), "ring": Color("bfe6ff"), "wrap": Color("040a18"), "pat": 10, "shine": 1, "aim": 5.5, "pow": 5.5, "prec": 5, "spin": 5, "fx": "storm", "rare": "LENDÁRIO"},
+	{"id": "lamina_rubi", "name": "Lâmina Rubi", "price": 0, "pass": 120, "theme": 2, "glow": Color("ff3b4f"), "shaft": Color("fff0f0"), "butt": Color("2a0408"), "butt2": Color("ff3b4f"), "accent": Color("ffd0d6"), "ring": Color("ff8a98"), "wrap": Color("120204"), "pat": 5, "shine": 1, "aim": 5.5, "pow": 6, "prec": 5.5, "spin": 5.5, "fx": "blade", "rare": "MÍTICO"},
+	{"id": "aurora_boreal", "name": "Aurora Boreal", "price": 0, "pass": 130, "theme": 7, "glow": Color("3ddc84"), "shaft": Color("effff6"), "butt": Color("06202a"), "butt2": Color("7fe3ff"), "accent": Color("c8ffe2"), "ring": Color("8ff0b6"), "wrap": Color("021014"), "pat": 8, "shine": 1, "aim": 6, "pow": 5.5, "prec": 6, "spin": 5.5, "fx": "aurora", "rare": "MÍTICO"},
+	{"id": "eclipse", "name": "Eclipse", "price": 0, "pass": 140, "theme": 3, "glow": Color("b45cff"), "shaft": Color("f6eeff"), "butt": Color("14041f"), "butt2": Color("b45cff"), "accent": Color("ffb3f0"), "ring": Color("d9a6ff"), "wrap": Color("08020e"), "pat": 6, "shine": 1, "aim": 6, "pow": 6.5, "prec": 6, "spin": 6, "fx": "moon", "rare": "MÍTICO"},
+	{"id": "supremo", "name": "Supremo", "price": 0, "pass": 150, "theme": 9, "glow": Color("9fdcff"), "shaft": Color("f8fbff"), "butt": Color("0b1630"), "butt2": Color("dfe9f5"), "accent": Color("ffffff"), "ring": Color("9fdcff"), "wrap": Color("050a18"), "pat": 5, "shine": 1, "aim": 6.5, "pow": 6.5, "prec": 6.5, "spin": 6.5, "fx": "infinity", "rare": "SUPREMO"},
 	{"id": "obsidiana", "name": "Obsidiana", "price": 0, "pass": 85, "shaft": Color("ece8e0"), "butt": Color("0a0a0c"), "butt2": Color("7a3dff"), "accent": Color("e6d8ff"), "ring": Color("b48cff"), "wrap": Color("050508"), "pat": 3, "shine": 1, "aim": 5, "pow": 4, "prec": 5, "spin": 5, "fx": "arc", "rare": "LENDÁRIO"},
 	{"id": "pedro", "name": "Taco do Pedro", "price": 900, "theme": 8, "glow": Color("3df0ff"), "shaft": Color("f3efe2"), "butt": Color("0d2a24"), "accent": Color("ffffff"), "ring": Color("ffd34a"), "wrap": Color("0d2a24"), "pat": 0, "aim": 3, "pow": 3, "prec": 3, "spin": 3, "fx": "math", "impact": "math"},
 	{"id": "nobre", "name": "Madeira Nobre", "price": 250, "shaft": Color("f0dcb0"), "butt": Color("b07a3c"), "accent": Color("3a1e0c"), "ring": Color("e8d4a0"), "wrap": Color("2a1a0c"), "pat": 0, "aim": 2, "pow": 2, "prec": 1, "spin": 2},
@@ -322,6 +332,7 @@ var pool: Array = []
 var pool_i := 0
 var reward_txt := ""
 var xp_before := 0
+var xp_raw_before := 0
 var lvl_before := 1
 # temporada do passe: a cada temporada o passe muda (itens novos)
 const SEASON := {"n": 1, "name": "TEMPORADA 1", "end": "2027-01-31"}
@@ -335,6 +346,7 @@ var rot_count := 0
 
 var ui: CanvasLayer
 var save := {
+	"gfx_lite": false, "show_fps": false,
 	"coins": 150, "wins": 0, "losses": 0, "played": 0, "sfx": true, "vib": true,
 	"felt": "verde", "rail": "rb_padrao", "cue": "classico", "deck": "classico", "voice_hear": true, "voice_mic": true, "chats": {}, "owned": ["verde", "classico"], "timer": 20, "grana": 0, "spin_day": "", "pass_got": [], "spins": 0, "name": "", "truco_wins": 0, "truco_losses": 0, "pcode": "", "friends": [], "f_out": [], "f_in": [], "f_dec": [],
 }
@@ -1081,6 +1093,14 @@ func load_save() -> void:
 		# como prêmio diário, conquistas, missões e liga se perdiam toda vez que abria o jogo)
 		for k in cf.get_section_keys("s"):
 			save[k] = cf.get_value("s", k, save.get(k))
+	_off_keys()
+
+
+# opções que começam DESLIGADAS (o botão dos Ajustes considera "ligado" quando a chave não existe)
+func _off_keys() -> void:
+	for k in ["gfx_lite", "show_fps"]:
+		if not save.has(k):
+			save[k] = false
 	# presente: Taco do Pedro para todo mundo
 	# antes taco e mesa Galáxia tinham o mesmo código: quem tinha um fica com os dois
 	if save.owned.has("galaxia") and not save.owned.has("galaxia_taco"):
@@ -1248,6 +1268,8 @@ func apply_recovered(code: String, tok: String, sv: Dictionary, eco_d = null) ->
 	for k in ["sfx", "vib", "voice_hear", "voice_mic", "table_fx", "chats"]:
 		if save.has(k):
 			keep[k] = save[k]
+	keep["gfx_lite"] = save.get("gfx_lite", false)
+	keep["show_fps"] = save.get("show_fps", false)
 	var ns: Dictionary = _jfix(sv)
 	for k in ns:
 		save[k] = ns[k]
@@ -1332,11 +1354,49 @@ func xp() -> int:
 	return int(save.wins) * 30 + int(save.losses) * 10 + int(save.played) * 5 + tw * 35 + tl * 15
 
 
+# níveis 1 a 100: 100 XP cada (igual sempre foi, ninguém perde nível). Do 100 em diante fica mais difícil:
+# 101-125 pedem 250 XP por nível, 126-150 pedem 350 e depois 400.
+const XP_BASE_MAX := 9900
+
+
+func xp_need(lv: int) -> int:
+	if lv < 100:
+		return 100
+	if lv < 125:
+		return 250
+	if lv < 150:
+		return 350
+	return 400
+
+
+# XP "normalizado": cada nível vale 100 unidades (barra de progresso e nível usam isso)
+func xp_norm(x: int = -1) -> float:
+	if x < 0:
+		x = xp()
+	if x <= XP_BASE_MAX:
+		return float(x)
+	var rest := x - XP_BASE_MAX
+	var lv := 100
+	var units := float(XP_BASE_MAX)
+	while rest >= xp_need(lv) and lv < 5000:
+		rest -= xp_need(lv)
+		lv += 1
+		units += 100.0
+	return units + 100.0 * float(rest) / float(xp_need(lv))
+
+
 func player_level() -> int:
-	return 1 + xp() / 100
+	return 1 + int(xp_norm()) / 100
 
 
-const PASS_MAX := 100
+# XP que falta / tem no nível atual (para mostrar "120/250 XP")
+func xp_in_level() -> Vector2i:
+	var lv := player_level()
+	var frac := fposmod(xp_norm(), 100.0) / 100.0
+	return Vector2i(int(round(frac * xp_need(lv))), xp_need(lv))
+
+
+const PASS_MAX := 150
 
 
 func pass_reward(lv: int) -> Dictionary:
@@ -1378,6 +1438,34 @@ func pass_reward(lv: int) -> Dictionary:
 		return {"grana": 15, "item": "obsidiana", "txt": "Taco Obsidiana + 15 Grana"}
 	if lv == 95:
 		return {"grana": 18, "item": "realeza", "txt": "Mesa Realeza Dourada + 18 Grana"}
+	# ---- níveis 101 a 150 (passe estendido): tacos, mesas e bordas que só existem aqui
+	if lv == 105:
+		return {"grana": 20, "item": "galaxia_profunda", "txt": "Mesa Galáxia Profunda + 20 Grana"}
+	if lv == 110:
+		return {"grana": 30, "item": "tempestade", "txt": "Taco Tempestade + 30 Grana"}
+	if lv == 115:
+		return {"grana": 20, "item": "rb_obsidiana", "txt": "Borda Obsidiana + 20 Grana"}
+	if lv == 120:
+		return {"grana": 35, "item": "lamina_rubi", "txt": "Taco Lâmina Rubi + 35 Grana"}
+	if lv == 125:
+		return {"grana": 25, "item": "rubi_imperial", "txt": "Mesa Rubi Imperial + 25 Grana"}
+	if lv == 130:
+		return {"grana": 40, "item": "aurora_boreal", "txt": "Taco Aurora Boreal + 40 Grana"}
+	if lv == 135:
+		return {"grana": 25, "item": "rb_neon_roxo", "txt": "Borda Neon Roxo + 25 Grana"}
+	if lv == 140:
+		return {"grana": 45, "item": "eclipse", "txt": "Taco Eclipse + 45 Grana"}
+	if lv == 145:
+		return {"grana": 30, "item": "ouro_negro", "txt": "Mesa Ouro Negro + 30 Grana"}
+	if lv == 150:
+		return {"grana": 100, "item": "supremo", "txt": "Taco SUPREMO + 100 Grana"}
+	if lv > 100:
+		if lv % 10 == 0:
+			return {"grana": 20, "txt": "20 Grana"}
+		if lv % 3 == 0:
+			return {"spins": 2, "txt": "2 giros na Roleta"}
+		var cn2: int = 400 + 20 * (lv - 100)
+		return {"coins": cn2, "txt": "%d moedas" % cn2}
 	if lv % 25 == 0:
 		return {"grana": 20, "txt": "20 Grana"}
 	if lv % 10 == 0:
@@ -1629,6 +1717,97 @@ const UI_SOUNDS := ["click", "coin", "cash", "lose", "whoosh", "pop", "levelup",
 var _snd_frame := -1
 var _fps_avg := 60.0
 var low_perf := false
+# ---- medidor de desempenho de verdade, em cada celular (manda um resumo ao servidor no fim da partida)
+var pf_frames := 0
+var pf_time := 0.0
+var pf_slow := 0     # quadros acima de 25 ms (abaixo de 40 FPS)
+var pf_hitch := 0    # travadinhas (quadro acima de 70 ms)
+var pf_worst := 0.0
+var fps_show := 0.0
+
+
+# modo leve: tira as animações decorativas na partida (escolhido nos Ajustes ou ligado sozinho em celular fraco)
+func lite() -> bool:
+	return bool(save.get("gfx_lite", false))
+
+
+var fps_lbl: Label
+var _world_hidden := false
+var _world_vis := {}
+
+
+func _world_hide(h: bool) -> void:
+	if h == _world_hidden:
+		return
+	_world_hidden = h
+	for c in get_children():
+		if c is CanvasItem:
+			if h:
+				_world_vis[c] = c.visible
+				c.visible = false
+			elif _world_vis.has(c):
+				c.visible = _world_vis[c]
+	if not h:
+		_world_vis.clear()
+
+
+func perf_track(delta: float) -> void:
+	fps_show = lerpf(fps_show, 1.0 / maxf(delta, 0.001), 0.1)
+	# contador de FPS (Ajustes > Mostrar FPS): atualiza 4x por segundo
+	if bool(save.get("show_fps", false)):
+		if fps_lbl == null:
+			var cl := CanvasLayer.new()
+			cl.layer = 120
+			add_child(cl)
+			fps_lbl = Label.new()
+			fps_lbl.position = Vector2(8, 4)
+			fps_lbl.add_theme_font_size_override("font_size", 16)
+			fps_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+			fps_lbl.add_theme_constant_override("outline_size", 5)
+			fps_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cl.add_child(fps_lbl)
+		fps_lbl.visible = true
+		if Engine.get_process_frames() % 15 == 0:
+			var f := int(round(fps_show))
+			fps_lbl.text = "%d FPS" % f
+			fps_lbl.add_theme_color_override("font_color", Color("3ddc84") if f >= 55 else (Color("ffd35a") if f >= 40 else Color("ff6b6b")))
+	elif fps_lbl != null:
+		fps_lbl.visible = false
+	if bot or st == St.MENU or st == St.OVER or st == St.REPLAY:
+		return
+	pf_frames += 1
+	pf_time += delta
+	if delta > 0.025:
+		pf_slow += 1
+	if delta > 0.07:
+		pf_hitch += 1
+	pf_worst = maxf(pf_worst, delta)
+
+
+func perf_report() -> void:
+	if pf_frames < 600 or pf_time < 20.0:
+		return
+	var fps := float(pf_frames) / pf_time
+	var slow := float(pf_slow) / float(pf_frames) * 100.0
+	var hpm := float(pf_hitch) / (pf_time / 60.0)
+	# celular sofrendo (abaixo de ~42 FPS ou muitas travadinhas): liga o modo leve sozinho, uma vez, e avisa
+	if not lite() and not bool(save.get("gfx_auto_done", false)) and (fps < 42.0 or hpm > 8.0):
+		save["gfx_lite"] = true
+		save["gfx_auto_done"] = true
+		write_save()
+		get_tree().create_timer(2.5).timeout.connect(func():
+			if ui != null:
+				ui.say("Ativamos o MODO LEVE para o jogo rodar mais liso neste celular (dá para mudar em Ajustes).", 5.0))
+	if net != null:
+		net.world_send({"t": "perf", "model": OS.get_model_name().left(40), "gpu": RenderingServer.get_video_adapter_name().left(40),
+			"os": OS.get_version().left(12), "felt": str(save.get("felt", "")), "rail": str(save.get("rail", "")),
+			"cue": str(save.get("cue", "")), "fps": snappedf(fps, 0.1), "slow": snappedf(slow, 0.1), "hpm": snappedf(hpm, 0.1),
+			"worst": int(pf_worst * 1000.0), "lite": lite(), "v": APP_VERSION, "min": snappedf(pf_time / 60.0, 0.1)})
+	pf_frames = 0
+	pf_time = 0.0
+	pf_slow = 0
+	pf_hitch = 0
+	pf_worst = 0.0
 var _snd_n := 0
 
 
@@ -2753,6 +2932,9 @@ func pocket_ball(b: Dictionary, pk: Vector2) -> void:
 		pocketed.append(b.n)
 		if st == St.ROLL and mode != Mode.TRAIN and (mode == Mode.TWO or (mode == Mode.AI and not ai[turn]) or (mode == Mode.ONLINE and shooter() == net_seat)):
 			mission_event("pocket", 1)
+			# 2ª bola da mesma tacada (conta 1 vez por tacada) — missão "2 bolas na mesma tacada"
+			if pocketed.size() == 2:
+				mission_event("multi", 1)
 			stat_add("pockets", 1)
 	play("pocket")
 	vibrate(25)
@@ -2768,10 +2950,12 @@ func free_spot(p: Vector2, ignore: int = 0) -> bool:
 
 
 func end_game(win_idx: int) -> void:
+	perf_report()
 	clear_match()
 	winner = win_idx
 	st = St.OVER
-	xp_before = xp()
+	xp_before = int(xp_norm())
+	xp_raw_before = xp()
 	lvl_before = player_level()
 	var me_won0: bool = (win_idx == 0) if mode == Mode.AI else (win_idx == net_seat % 2)
 	if mode == Mode.AI or mode == Mode.ONLINE:
@@ -2822,6 +3006,8 @@ func end_game(win_idx: int) -> void:
 			mission_event("sinuca_win", 1)
 		if mode == Mode.ONLINE:
 			mission_event("online", 1)
+			if me_won:
+				mission_event("online_win", 1)
 	write_save()
 	if not bot:
 		ui.show_over()
@@ -4165,6 +4351,13 @@ func _process(delta: float) -> void:
 	net_tick(delta)
 	fx_t += delta
 	music_update(delta)
+	# nos menus a mesa de fundo fica atrás de uma tela opaca: não calcula nem desenha nada dela
+	# (o que a pessoa não está vendo não gasta processador nem placa de vídeo)
+	var hw: bool = st == St.MENU and ui != null and ui.cur != "" and ui.opaque_screens.has(ui.cur)
+	_world_hide(hw)
+	if hw:
+		perf_track(delta)
+		return
 	if not paused:
 		acc += minf(delta, 0.025 if st == St.MENU else 0.05)
 		while acc >= DT:
@@ -4176,6 +4369,7 @@ func _process(delta: float) -> void:
 		opp_away_t = maxf(0.0, opp_away_t - delta)
 	overlay.queue_redraw()
 	_fx_frame += 1
+	perf_track(delta)
 	# celular fraco: se o jogo passar a rodar abaixo de ~40 quadros/s, as luzes/animações decorativas
 	# passam a ser redesenhadas com menos frequência (a física e as bolas continuam iguais)
 	_fps_avg = lerpf(_fps_avg, 1.0 / maxf(delta, 0.001), 0.05)
@@ -4183,7 +4377,7 @@ func _process(delta: float) -> void:
 		low_perf = true
 	elif _fps_avg > 52.0:
 		low_perf = false
-	var fx_div := 4 if low_perf else 2
+	var fx_div := 4 if low_perf or lite() else 2
 	if edge_node != null:
 		var em_s := edge_mode()
 		edge_node.visible = em_s != ""
@@ -4195,7 +4389,7 @@ func _process(delta: float) -> void:
 			(edge_node.material as ShaderMaterial).set_shader_parameter("t", fmod(fx_t, 600.0))
 	if felt_fx != null and str(felt_def().get("anim", "")) != "":
 		# durante a partida a animação fica bem fraquinha (para não atrapalhar a mira); forte só no menu
-		var on_fx: bool = bool(save.get("table_fx", true))
+		var on_fx: bool = bool(save.get("table_fx", true)) and (not lite() or st == St.MENU)
 		var tgt: float = 0.0 if not on_fx else (1.0 if st == St.MENU or st == St.OVER else (0.15 if st == St.AIM or st == St.STRIKE else 0.3))
 		felt_fx.modulate.a = move_toward(felt_fx.modulate.a, tgt, delta * 1.5)
 		felt_fx.visible = felt_fx.modulate.a > 0.01
@@ -5414,7 +5608,21 @@ const MISSION_POOL := [
 	{"id": "truco_p2", "ev": "truco_play", "n": 2, "txt": "Jogue 2 partidas de truco", "r": 70},
 	{"id": "sinuca_p2", "ev": "sinuca_play", "n": 2, "txt": "Jogue 2 partidas de sinuca", "r": 70},
 	{"id": "spin1", "ev": "spin", "n": 1, "txt": "Gire a roleta", "r": 40},
+	{"id": "play6", "ev": "play", "n": 6, "txt": "Jogue 6 partidas", "r": 180},
+	{"id": "win4", "ev": "win", "n": 4, "txt": "Ganhe 4 partidas", "r": 260},
+	{"id": "pocket40", "ev": "pocket", "n": 40, "txt": "Encaçape 40 bolas", "r": 240},
+	{"id": "multi2", "ev": "multi", "n": 2, "txt": "Encaçape 2 bolas na mesma tacada (2 vezes)", "r": 150},
+	{"id": "multi5", "ev": "multi", "n": 5, "txt": "Encaçape 2+ bolas na mesma tacada (5 vezes)", "r": 300},
+	{"id": "onwin1", "ev": "online_win", "n": 1, "txt": "Ganhe 1 partida online", "r": 200},
+	{"id": "onwin3", "ev": "online_win", "n": 3, "txt": "Ganhe 3 partidas online", "r": 450},
+	{"id": "online4", "ev": "online", "n": 4, "txt": "Jogue 4 partidas online", "r": 260},
+	{"id": "truco_w3", "ev": "truco_win", "n": 3, "txt": "Ganhe 3 partidas de truco", "r": 220},
+	{"id": "sinuca_w3", "ev": "sinuca_win", "n": 3, "txt": "Ganhe 3 partidas de sinuca", "r": 220},
+	{"id": "truco_call8", "ev": "truco_call", "n": 8, "txt": "Peça TRUCO 8 vezes", "r": 140},
+	{"id": "raspa1", "ev": "raspa", "n": 1, "txt": "Jogue 1 raspadinha", "r": 60},
+	{"id": "box1", "ev": "box", "n": 1, "txt": "Abra 1 caixa", "r": 60},
 ]
+const MISSIONS_PER_DAY := 5
 const STREAK_REWARDS := [50, 75, 100, 150, 200, 300, 500]
 
 
@@ -5434,7 +5642,7 @@ func missions() -> Array:
 		rng.seed = hash(td + my_code())
 		var pool := MISSION_POOL.duplicate()
 		var pick := []
-		while pick.size() < 3 and pool.size() > 0:
+		while pick.size() < MISSIONS_PER_DAY and pool.size() > 0:
 			var i := rng.randi() % pool.size()
 			var m: Dictionary = pool[i]
 			pool.remove_at(i)

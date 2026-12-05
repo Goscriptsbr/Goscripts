@@ -72,22 +72,52 @@ func _build_warmup() -> void:
 	warm.modulate.a = 0.02
 	root.add_child(warm)
 	root.move_child(warm, 0)
-	for sp in ["ball", "cue", "cue_mythic", "felt", "logo_fx", "wood", "edge_fx", "menu_fx", "vignette", "shine"]:
+	# fica DENTRO da tela (atrás da tela de carregamento): fora da tela o Godot nem desenha e o shader
+	# só compilaria no meio da partida, causando a "travadinha" da primeira vez
+	var d := DirAccess.open("res://shaders")
+	var names: Array = []
+	if d != null:
+		for fn in d.get_files():
+			var base := fn.trim_suffix(".remap")
+			if base.ends_with(".gdshader") and not names.has(base):
+				names.append(base)
+	var i := 0
+	for fn in names:
 		var r := ColorRect.new()
-		r.size = Vector2(48, 48)
-		r.position = Vector2(-40, -40)
+		r.size = Vector2(24, 24)
+		r.position = Vector2(4 + (i % 20) * 26, 4 + (i / 20) * 26)
 		var mt := ShaderMaterial.new()
-		mt.shader = load("res://shaders/%s.gdshader" % sp)
+		mt.shader = load("res://shaders/" + str(fn))
 		r.material = mt
 		warm.add_child(r)
+		# o mesmo shader desenhado do jeito "em lote" (triângulos), que é como a partida usa
+		var tri := Control.new()
+		tri.position = r.position + Vector2(0, 60)
+		tri.size = Vector2(24, 24)
+		tri.material = mt
+		tri.draw.connect(func():
+			RenderingServer.canvas_item_add_triangle_array(tri.get_canvas_item(), PackedInt32Array([0, 1, 2]),
+				PackedVector2Array([Vector2.ZERO, Vector2(20, 0), Vector2(0, 20)]), PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]),
+				PackedVector2Array([Vector2.ZERO, Vector2(1, 0), Vector2(0, 1)])))
+		warm.add_child(tri)
+		i += 1
+	var plain := Control.new()
+	plain.position = Vector2(4, 120)
+	plain.size = Vector2(24, 24)
+	plain.draw.connect(func():
+		RenderingServer.canvas_item_add_triangle_array(plain.get_canvas_item(), PackedInt32Array([0, 1, 2]),
+			PackedVector2Array([Vector2.ZERO, Vector2(20, 0), Vector2(0, 20)]), PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]))
+		plain.draw_circle(Vector2(10, 10), 6, Color.WHITE)
+		plain.draw_line(Vector2.ZERO, Vector2(20, 20), Color.WHITE, 3.0))
+	warm.add_child(plain)
 	var tx := TextureRect.new()
 	tx.texture = logo_tex
 	tx.size = Vector2(32, 32)
-	tx.position = Vector2(-40, -40)
+	tx.position = Vector2(40, 120)
 	warm.add_child(tx)
 	var lb := Label.new()
 	lb.text = NAME_TXT + " SINUCOU 0123456789 ÁÉÍÓÚÇÃÕ"
-	lb.position = Vector2(-400, -60)
+	lb.position = Vector2(4, 160)
 	lb.add_theme_font_size_override("font_size", 64)
 	warm.add_child(lb)
 

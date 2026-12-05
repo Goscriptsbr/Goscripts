@@ -787,7 +787,7 @@ func _world_msg(m: Dictionary) -> void:
 			game.tour_update(m)
 		"eco_r":
 			game.eco_result(m)
-		"reports", "delete_r", "report_ok", "block_ok", "modded":
+		"reports", "delete_r", "report_ok", "block_ok", "modded", "perf_r":
 			if game.safety != null:
 				game.safety.on_msg(m)
 		"trade_invite", "trade_wait", "trade", "trade_end", "trade_done", "trade_chat", "trade_voice":

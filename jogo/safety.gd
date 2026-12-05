@@ -314,6 +314,8 @@ func on_msg(m: Dictionary) -> void:
 	match str(m.t):
 		"reports":
 			_show_reports(m)
+		"perf_r":
+			_show_perf(m)
 		"delete_r":
 			if bool(m.get("ok", false)):
 				_wipe_local()
@@ -324,6 +326,65 @@ func on_msg(m: Dictionary) -> void:
 		"report_ok":
 			if bool(m.get("dup", false)):
 				ui.say("Espere um pouco para mandar outra denúncia.")
+
+
+# ---------------------------------------------------------------- desempenho dos celulares (só o dono)
+# cada partida manda ao servidor: modelo, FPS médio, % de quadros lentos e travadinhas por minuto
+func open_perf(clear := false) -> void:
+	game.net.world_send({"t": "perf_get", "tok": game.my_tok(), "clear": clear})
+	ui.say("Carregando desempenho...")
+
+
+func _show_perf(m: Dictionary) -> void:
+	var vb: VBoxContainer = ui._modal_box("DESEMPENHO NOS CELULARES")
+	if str(m.get("err", "")) != "":
+		vb.add_child(ui.mk_lbl(str(m.err), 18, Color("ff8a6a"), 2))
+	var dev: Array = m.get("dev", [])
+	var tb: Array = m.get("tables", [])
+	vb.add_child(ui.mk_lbl("%d partidas medidas  •  verde = liso (55+ FPS)  •  amarelo = ok  •  vermelho = precisa otimizar" % int(m.get("total", 0)), 15, Color(1, 1, 1, 0.65), 2))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(980, 400)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(sc)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 6)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(lv)
+	var head := func(t: String):
+		var l: Label = ui.mk_lbl(t, 18, Color("f4c542"), 2)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		lv.add_child(l)
+	var line := func(txt: String, fps: float):
+		var col := Color("3ddc84") if fps >= 55.0 else (Color("ffd35a") if fps >= 42.0 else Color("ff6b6b"))
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", ui.sbox(Color(col.r, col.g, col.b, 0.10), 10, Color(col.r, col.g, col.b, 0.5), 1, 0))
+		var l: Label = ui.mk_lbl(txt, 15, Color.WHITE, 1)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(940, 0)
+		p.add_child(ui.margin(l, 8))
+		lv.add_child(p)
+	head.call("CELULARES (do pior para o melhor)")
+	if dev.is_empty():
+		lv.add_child(ui.mk_lbl("Ainda sem dados. Os números chegam conforme as pessoas terminam partidas na versão nova.", 16, Color(1, 1, 1, 0.7), 2))
+	for d in dev:
+		line.call("%s  (%s)  •  %d partidas  •  %.0f FPS médio  •  %.1f%% quadros lentos  •  %.1f travadinhas/min  •  pior quadro %d ms%s" % [
+			str(d.get("model", "?")), str(d.get("gpu", "?")), int(d.get("n", 0)), float(d.get("fps", 0)), float(d.get("slow", 0)),
+			float(d.get("hpm", 0)), int(d.get("worst", 0)), ("  •  modo leve" if bool(d.get("lite", false)) else "")], float(d.get("fps", 0)))
+	if not tb.is_empty():
+		head.call("MESAS E BORDAS (média de FPS em todos os celulares)")
+		for t in tb:
+			line.call("%s  •  %d partidas  •  %.0f FPS médio  •  %.1f travadinhas/min" % [str(t.get("k", "?")), int(t.get("n", 0)), float(t.get("fps", 0)), float(t.get("hpm", 0))], float(t.get("fps", 0)))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	vb.add_child(row)
+	var cl: Button = ui.mk_btn("ZERAR DADOS", 220, 54, Color("c94444"), 18)
+	cl.pressed.connect(func(): open_perf(true))
+	row.add_child(cl)
+	var ok: Button = ui.mk_btn("FECHAR", 220, 54, ui.GRAY, 20)
+	ok.pressed.connect(ui.close_modal)
+	row.add_child(ok)
 
 
 # ---------------------------------------------------------------- sair da conta (trocar de conta)

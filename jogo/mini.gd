@@ -276,6 +276,7 @@ func _raspa_buy() -> void:
 		raspa_open.append(false)
 	raspa_active = true
 	raspa_done_t = -1.0
+	game.mission_event("raspa", 1)
 	game.play("card", 0.8)
 	raspa_refresh()
 
@@ -587,6 +588,7 @@ func _box_open(b: Dictionary) -> void:
 		game.eco(v, 0, "caixa")
 		reward = {"coins": v}
 		big = "+%d MOEDAS" % v
+	game.mission_event("box", 1)
 	game.write_save()
 	ui.refresh_top()
 	caixas_refresh()
