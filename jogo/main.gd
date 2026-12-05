@@ -224,6 +224,8 @@ var cue_fx_n: Node2D
 var cue_fx_a: Node2D
 var fx_t := 0.0
 var spin := Vector2.ZERO
+var spin_open := false  # painel grande de efeito aberto no meio da tela
+const SPIN_BR := 150.0
 var duel := false
 var turn_left := 20.0
 var banner_turn := -1
@@ -4127,6 +4129,105 @@ func spin_center() -> Vector2:
 	return Vector2(vw - 62.0, 76.0)
 
 
+func spin_big_center() -> Vector2:
+	return Vector2(vw / 2.0, 318.0)
+
+
+func spin_reset_rect() -> Rect2:
+	return Rect2(vw / 2.0 - 230.0, 562.0, 210.0, 56.0)
+
+
+func spin_ok_rect() -> Rect2:
+	return Rect2(vw / 2.0 + 20.0, 562.0, 210.0, 56.0)
+
+
+# painel grande de efeito (8 Ball Pool style): bola branca enorme, o taco alinhado apontando no ponto
+func _draw_spin_panel() -> void:
+	if not spin_open:
+		return
+	if not human_turn():
+		spin_open = false
+		return
+	var c := spin_big_center()
+	hud.draw_rect(Rect2(0, 0, vw, 720), Color(0, 0.01, 0.03, 0.72))
+	var pr := Rect2(c.x - 300, 62, 600, 580)
+	var sb: StyleBoxFlat = ui.sbox(Color(0.03, 0.05, 0.1, 0.96), 28, Color(1, 1, 1, 0.14), 1, 0)
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 24
+	hud.draw_style_box(sb, pr)
+	hud.draw_string(font, Vector2(pr.position.x, pr.position.y + 44), "EFEITO NA BOLA BRANCA", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 26, Color.WHITE)
+	# bola: sombra, base, sombreado e brilho
+	var R := SPIN_BR
+	hud.draw_circle(c + Vector2(6, 10), R, Color(0, 0, 0, 0.45))
+	hud.draw_circle(c, R, Color("d9d6cc"))
+	hud.draw_circle(c + Vector2(-R * 0.08, -R * 0.1), R * 0.9, Color("ebe8df"))
+	hud.draw_circle(c + Vector2(-R * 0.16, -R * 0.2), R * 0.72, Color("f6f4ee"))
+	hud.draw_circle(c + Vector2(-R * 0.36, -R * 0.42), R * 0.22, Color(1, 1, 1, 0.75))
+	hud.draw_arc(c, R, 0, TAU, 72, Color(0.15, 0.15, 0.15, 0.9), 3.0)
+	# mira: cruz e anéis
+	for rr in [0.33, 0.66]:
+		hud.draw_arc(c, R * 0.85 * rr, 0, TAU, 48, Color(0, 0, 0, 0.16), 2.0)
+	hud.draw_line(c + Vector2(-R * 0.85, 0), c + Vector2(R * 0.85, 0), Color(0, 0, 0, 0.18), 2.0)
+	hud.draw_line(c + Vector2(0, -R * 0.85), c + Vector2(0, R * 0.85), Color(0, 0, 0, 0.18), 2.0)
+	# taco vindo de baixo, alinhado certinho no ponto escolhido
+	var hit := c + spin * R * 0.85
+	var cd: Dictionary = cue_def()
+	var dir := Vector2(0, 1).rotated(spin.x * 0.25)
+	var tip := hit
+	# o taco termina logo abaixo da bola (não passa por cima do texto e dos botões)
+	var pr_end := 62.0 + 580.0 - 4.0
+	var far := tip + dir * ((pr_end - tip.y) / maxf(0.2, dir.y))
+	var nrm := dir.orthogonal()
+	var w0 := 11.0
+	var w1 := 22.0
+	var shaft_c: Color = cd.get("shaft", Color("e8d6b0"))
+	var butt_c: Color = cd.get("butt", Color("5a3a1a"))
+	var mid := tip + dir * 120.0
+	hud.draw_colored_polygon(PackedVector2Array([tip + dir * 18.0 + nrm * w0, mid + nrm * 14.0, mid - nrm * 14.0, tip + dir * 18.0 - nrm * w0]), shaft_c)
+	hud.draw_colored_polygon(PackedVector2Array([mid + nrm * 14.0, far + nrm * w1, far - nrm * w1, mid - nrm * 14.0]), butt_c)
+	hud.draw_line(mid + nrm * 14.0, mid - nrm * 14.0, cd.get("ring", Color("e3b341")), 4.0)
+	hud.draw_colored_polygon(PackedVector2Array([tip + nrm * w0, tip + dir * 18.0 + nrm * w0, tip + dir * 18.0 - nrm * w0, tip - nrm * w0]), Color("f2efe6"))
+	hud.draw_colored_polygon(PackedVector2Array([tip + nrm * w0 * 0.9, tip + dir * 6.0 + nrm * w0, tip + dir * 6.0 - nrm * w0, tip - nrm * w0 * 0.9]), Color("3f86d6"))
+	hud.draw_line(tip + dir * 20.0 + nrm * (w0 - 3.0), mid + nrm * 10.0, Color(1, 1, 1, 0.35), 3.0)
+	# contorno escuro (o taco claro não some em cima da bola branca)
+	hud.draw_line(tip + nrm * w0, mid + nrm * 14.0, Color(0, 0, 0, 0.55), 2.0)
+	hud.draw_line(tip - nrm * w0, mid - nrm * 14.0, Color(0, 0, 0, 0.55), 2.0)
+	hud.draw_line(tip + nrm * w0, tip - nrm * w0, Color(0, 0, 0, 0.55), 2.0)
+	# ponto de batida
+	hud.draw_circle(hit, 15.0, Color(0.85, 0.1, 0.15, 0.3))
+	hud.draw_circle(hit, 9.0, Color("d4202a"))
+	hud.draw_arc(hit, 9.0, 0, TAU, 20, Color(0, 0, 0, 0.7), 2.0)
+	# faixa de baixo do painel: o taco "entra" por trás dela (não fica por cima do texto e dos botões)
+	var by := c.y + R + 26.0
+	var band: StyleBoxFlat = ui.sbox(Color(0.03, 0.05, 0.1, 1.0), 0)
+	band.corner_radius_bottom_left = 28
+	band.corner_radius_bottom_right = 28
+	hud.draw_style_box(band, Rect2(pr.position.x + 1, by, pr.size.x - 2, pr.end.y - by - 1))
+	hud.draw_line(Vector2(pr.position.x + 30, by), Vector2(pr.end.x - 30, by), Color(1, 1, 1, 0.08), 1.0)
+	# o que esse efeito faz
+	var tx := "Batida no centro: a branca para depois de bater"
+	if spin.length() > 0.12:
+		var parts: Array = []
+		if spin.y < -0.25:
+			parts.append("SEGUIR: a branca continua andando para frente")
+		elif spin.y > 0.25:
+			parts.append("PUXAR: a branca volta para trás")
+		if spin.x < -0.25:
+			parts.append("efeito à esquerda")
+		elif spin.x > 0.25:
+			parts.append("efeito à direita")
+		if not parts.is_empty():
+			tx = "  •  ".join(parts)
+	hud.draw_string(font, Vector2(pr.position.x, 540), tx, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 17, Color("ffe066"))
+	# botões
+	var rr1 := spin_reset_rect()
+	hud.draw_style_box(ui.sbox(Color("4f5d72"), 16), rr1)
+	hud.draw_string(font, Vector2(rr1.position.x, rr1.position.y + 36), "CENTRALIZAR", HORIZONTAL_ALIGNMENT_CENTER, rr1.size.x, 20, Color.WHITE)
+	var rr2 := spin_ok_rect()
+	hud.draw_style_box(ui.sbox(Color("1fa85a"), 16), rr2)
+	hud.draw_string(font, Vector2(rr2.position.x, rr2.position.y + 36), "OK", HORIZONTAL_ALIGNMENT_CENTER, rr2.size.x, 22, Color.WHITE)
+
+
 func dial_center() -> Vector2:
 	return Vector2(vw - 62.0, 662.0)
 
@@ -4171,9 +4272,22 @@ func touch_down(i: int, p: Vector2) -> void:
 		return
 	if not human_turn():
 		return
+	# painel grande de efeito aberto: arrasta na bola grande; fora dela fecha
+	if spin_open:
+		var bc := spin_big_center()
+		if p.distance_to(bc) < SPIN_BR + 24.0:
+			touches[i] = {"m": "spin_big"}
+			touch_move(i, p)
+		elif spin_reset_rect().has_point(p):
+			spin = Vector2.ZERO
+			play("click", 0.6)
+		else:
+			spin_open = false
+			play("click", 0.5)
+		return
 	if p.distance_to(spin_center()) < 56.0:
-		touches[i] = {"m": "spin"}
-		touch_move(i, p)
+		spin_open = true
+		play("click", 0.6)
 		return
 	if p.distance_to(dial_center()) < 55.0:
 		touches[i] = {"m": "dial", "last": (p - dial_center()).angle()}
@@ -4213,6 +4327,11 @@ func touch_move(i: int, p: Vector2) -> void:
 		if sd.length() > 1.0:
 			sd = sd.normalized()
 		spin = sd
+	elif t.m == "spin_big":
+		var sd2 := (p - spin_big_center()) / (SPIN_BR * 0.85)
+		if sd2.length() > 1.0:
+			sd2 = sd2.normalized()
+		spin = sd2
 	elif t.m == "dial":
 		var a: float = (p - dial_center()).angle()
 		var da: float = angle_difference(t.last, a)
@@ -5514,6 +5633,7 @@ func _draw_hud() -> void:
 			hud_card("BOLA NA MÃO: arraste a bola branca para onde quiser", cx, 669, "hand", 1.0, 18)
 		else:
 			hud.draw_string(font, Vector2(20, 706), "Arraste na mesa para mirar  •  EFEITO: toque na bola branca (canto superior)", HORIZONTAL_ALIGNMENT_LEFT, 900, 18, Color(1, 1, 1, 0.6))
+	_draw_spin_panel()
 
 
 

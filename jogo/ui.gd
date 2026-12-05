@@ -973,7 +973,6 @@ func _build_main() -> void:
 	offers_layer = Control.new()
 	offers_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	offers_layer.visible = false
-	offers_layer.z_index = 5
 	s.add_child(offers_layer)
 	var odim := ColorRect.new()
 	odim.color = Color(0, 0.01, 0.03, 0.75)
@@ -4378,6 +4377,10 @@ func _process(delta: float) -> void:
 		if _fx_frame % 2 == 0:
 			for n in mini.box_btns:
 				n.queue_redraw()
+	# abriu uma janela (evento, compra, prêmio...) por cima das OFERTAS: o painel de ofertas sai,
+	# senão as duas ficam uma em cima da outra
+	if offers_layer != null and offers_layer.visible and modal_layer != null and is_instance_valid(modal_layer):
+		offers_layer.visible = false
 	if cur == "main":
 		for hn in hero_nodes:
 			hn.queue_redraw()
