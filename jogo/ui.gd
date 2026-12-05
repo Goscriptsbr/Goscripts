@@ -1661,12 +1661,22 @@ func add_bg(sname: String, tex_path: String, dark: float = 0.25) -> void:
 
 
 func _seg_paint(btns: Array, sel: int, cols: Array) -> void:
+	# seletor estilo jogo grande: escolhido = cor cheia com brilho; os outros = vidro escuro discreto
 	for k in btns.size():
 		var b: Button = btns[k]
 		var on := k == sel
-		var col: Color = cols[k % cols.size()] if on else Color(0.09, 0.12, 0.17, 0.95)
-		b.add_theme_stylebox_override("normal", sbox(col, 22, Color.WHITE if on else Color(1, 1, 1, 0.18), 3 if on else 2, 8 if on else 0))
-		b.add_theme_stylebox_override("hover", sbox(col.lightened(0.12), 22, Color.WHITE, 3, 8))
+		var col: Color = cols[k % cols.size()]
+		var sb: StyleBoxFlat
+		if on:
+			sb = sbox(col, 16, col.lightened(0.45), 2, 6)
+			sb.shadow_color = Color(col.r, col.g, col.b, 0.45)
+			sb.shadow_size = 8
+		else:
+			sb = sbox(Color(1, 1, 1, 0.04), 16, Color(1, 1, 1, 0.16), 1, 0)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sbox(col.lightened(0.1) if on else Color(1, 1, 1, 0.09), 16, col.lightened(0.45) if on else Color(1, 1, 1, 0.3), 2 if on else 1, 6 if on else 0))
+		b.add_theme_color_override("font_color", Color.WHITE if on else Color(1, 1, 1, 0.62))
+		b.add_theme_color_override("font_hover_color", Color.WHITE)
 
 
 # faixa escura em volta de um grupo de botões (parece um seletor só)
@@ -1859,11 +1869,7 @@ func _paint_rules() -> void:
 		var b: Button = e.b
 		if not is_instance_valid(b):
 			continue
-		var on: bool = str(e.r) == cur
-		var col: Color = cols[e.r] if on else Color(0.07, 0.1, 0.16, 0.92)
-		b.add_theme_stylebox_override("normal", sbox(col, 25, Color(1, 0.88, 0.35) if on else Color(1, 1, 1, 0.16), 3 if on else 2, 6 if on else 0))
-		b.add_theme_stylebox_override("hover", sbox(col.lightened(0.1), 18, Color.WHITE, 3, 8))
-		b.add_theme_stylebox_override("pressed", sbox(col.darkened(0.1), 18, Color.WHITE, 3, 4))
+		_seg_paint([b], 0 if str(e.r) == cur else -1, [cols[e.r]])
 	if rule_desc != null and is_instance_valid(rule_desc):
 		var info: Array = RULE_INFO.get(cur, RULE_INFO["classic"])
 		rule_desc.text = str(info[1])
@@ -2485,14 +2491,13 @@ func _online_paint_opts() -> void:
 	if online_bg_truco != null:
 		online_bg_truco.visible = game.net_game == "truco"
 	_team_paint()
-	for k in online_game_btns.keys():
-		var b: Button = online_game_btns[k]
-		var col: Color = (GREEN if k == "sinuca" else Color("b8323a")) if k == game.net_game else GRAY
-		b.add_theme_stylebox_override("normal", sbox(col, 20, col.lightened(0.35), 3, 8))
-	for k in online_mode_btns.keys():
-		var b2: Button = online_mode_btns[k]
-		var col2: Color = BLUE if k == online_mode else GRAY
-		b2.add_theme_stylebox_override("normal", sbox(col2, 18, col2.lightened(0.35), 3, 6))
+	_seg_paint([online_game_btns["sinuca"], online_game_btns["truco"]], 0 if game.net_game == "sinuca" else 1, [GREEN, Color("b8323a")])
+	var mk: Array = online_mode_btns.keys()
+	var mb: Array = []
+	for k in mk:
+		mb.append(online_mode_btns[k])
+	if not mb.is_empty():
+		_seg_paint(mb, maxi(0, mk.find(online_mode)), [BLUE])
 	if code_row != null:
 		code_row.visible = online_mode == "lan"
 
@@ -2689,10 +2694,7 @@ func _online_game(g: String) -> void:
 		online_bg_truco.visible = g == "truco"
 	if rule_online_box != null:
 		rule_online_box.visible = g != "truco"
-	for k in online_game_btns.keys():
-		var b: Button = online_game_btns[k]
-		var col: Color = (GREEN if k == "sinuca" else Color("b8323a")) if k == g else GRAY
-		b.add_theme_stylebox_override("normal", sbox(col, 20, col.lightened(0.35), 3, 8))
+	_seg_paint([online_game_btns["sinuca"], online_game_btns["truco"]], 0 if g == "sinuca" else 1, [GREEN, Color("b8323a")])
 	if cur == "online":
 		_online_start()
 
@@ -2948,6 +2950,12 @@ func _build_amigos() -> void:
 	var ab := mk_btn("PEDIR CÓDIGO", 156, 50, GREEN, 17)
 	ab.pressed.connect(_friend_add)
 	brow.add_child(ab)
+	lv.add_child(_section("CONVIDAR"))
+	var wab := mk_btn("CONVIDAR NO WHATSAPP", 320, 50, Color("1fa855"), 17)
+	wab.pressed.connect(func():
+		var msg := "Bora jogar Sinucou comigo? Me adiciona: %s  •  https://play.google.com/store/apps/details?id=br.com.goscripts.sinucou" % game.my_code()
+		OS.shell_open("https://wa.me/?text=" + msg.uri_encode()))
+	lv.add_child(wab)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_child(sp)
@@ -3425,7 +3433,7 @@ func _friends_render(list: Array) -> void:
 	var fout: Array = game.save.get("f_out", [])
 	var fl: Array = game.save.friends
 	if fl.is_empty() and fout.is_empty() and fin.is_empty():
-		friends_box.add_child(mk_lbl("Você ainda não tem amigos na lista.\nBusque o amigo pelo nome (ele precisa estar online) ou peça pelo código dele.", 20, Color(1, 1, 1, 0.75), 3))
+		friends_box.add_child(_friends_empty())
 		return
 	if not game.net.server_ok:
 		friends_box.add_child(mk_lbl("Conectando ao servidor para ver quem está online...", 18, Color(1, 1, 1, 0.6), 2))
@@ -3547,10 +3555,62 @@ func _friends_render(list: Array) -> void:
 			oh.add_child(oc)
 
 
-func _flist_head(t: String, col: Color) -> Label:
-	var l := mk_lbl(t, 15, col, 2)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	return l
+func _flist_head(t: String, col: Color) -> Control:
+	# cabeçalho de seção da lista (bolinha colorida + nome + linha)
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(740, 30)
+	c.draw.connect(func():
+		var f: Font = ThemeDB.fallback_font
+		c.draw_circle(Vector2(8, 16), 5, col)
+		c.draw_string(f, Vector2(22, 21), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
+		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		c.draw_line(Vector2(34 + tw, 16), Vector2(c.size.x - 4, 16), Color(col.r, col.g, col.b, 0.25), 1.0))
+	return c
+
+
+# lista vazia: ilustração + jeitos fáceis de chamar amigos (copiar código / mandar no WhatsApp)
+func _friends_empty() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var art := Control.new()
+	art.custom_minimum_size = Vector2(740, 170)
+	art.draw.connect(func():
+		var c := Vector2(art.size.x / 2.0, 92)
+		art.draw_circle(c, 78, Color(0.25, 0.55, 1.0, 0.08))
+		art.draw_circle(c, 56, Color(0.25, 0.55, 1.0, 0.10))
+		for k in 2:
+			var pc := c + Vector2(-34 + k * 68, 6)
+			var col := Color("6fb4ff") if k == 0 else Color("3ddc84")
+			art.draw_circle(pc + Vector2(0, 3), 30, Color(0, 0, 0, 0.35))
+			art.draw_circle(pc, 30, Color(0.06, 0.09, 0.15))
+			art.draw_arc(pc, 30, 0, TAU, 32, col, 3.0)
+			art.draw_circle(pc + Vector2(0, -8), 10, col)
+			art.draw_colored_polygon(_arcpoly(pc + Vector2(0, 22), 17), col)
+		var pl := c + Vector2(0, -44)
+		art.draw_circle(pl, 16, Color("f4c542"))
+		art.draw_line(pl + Vector2(-7, 0), pl + Vector2(7, 0), Color("3a2402"), 3.5)
+		art.draw_line(pl + Vector2(0, -7), pl + Vector2(0, 7), Color("3a2402"), 3.5))
+	v.add_child(art)
+	var t1 := mk_lbl("Chame seus amigos para jogar!", 24, Color.WHITE, 2)
+	v.add_child(t1)
+	var t2 := mk_lbl("Mande seu código ou busque o amigo pelo nome (ele precisa estar online).", 16, Color(1, 1, 1, 0.6), 2)
+	v.add_child(t2)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	var cp := mk_btn("COPIAR MEU CÓDIGO", 260, 56, Color("16897f"), 18)
+	cp.pressed.connect(func():
+		DisplayServer.clipboard_set(game.my_code())
+		say("Código copiado! Mande para seus amigos."))
+	row.add_child(cp)
+	var wa := mk_btn("CONVIDAR NO WHATSAPP", 300, 56, Color("1fa855"), 18)
+	wa.pressed.connect(func():
+		var msg := "Bora jogar Sinucou comigo? Me adiciona: %s  •  https://play.google.com/store/apps/details?id=br.com.goscripts.sinucou" % game.my_code()
+		OS.shell_open("https://wa.me/?text=" + msg.uri_encode()))
+	row.add_child(wa)
+	return v
 
 
 func _invite(code: String, g: String, to_lobby: bool) -> void:
@@ -3990,6 +4050,7 @@ func _spin() -> void:
 # ---------------------------------------------------------------- passe de nível
 func _build_passe() -> void:
 	var v := mk_screen("passe", 10)
+	add_bg("passe", "res://assets/menu_bg.jpg", 0.25)  # mesmo fundo do lobby em todos os menus (e a mesa atrás não gasta nada)
 	v.add_child(mk_lbl("PASSE DE NÍVEL", 50, Color("f4c542"), 10))
 	pass_head = mk_lbl("", 20, Color(1, 1, 1, 0.85), 3)
 	v.add_child(pass_head)
@@ -4104,6 +4165,7 @@ func _pass_claim(lv: int) -> void:
 # ---------------------------------------------------------------- loja
 func _build_shop() -> void:
 	var v := mk_screen("shop", 12)
+	add_bg("shop", "res://assets/menu_bg.jpg", 0.25)  # mesmo fundo do lobby em todos os menus (e a mesa atrás não gasta nada)
 	shop_title = mk_lbl("LOJA", 52, Color("f4c542"), 10)
 	v.add_child(shop_title)
 	var tabs := HBoxContainer.new()
@@ -4371,6 +4433,8 @@ func _process(delta: float) -> void:
 		if bz != _last_busy:
 			_last_busy = bz
 			_online_btn_refresh()
+	if cur == "raspa" and mini != null:
+		mini.tick(delta)
 	if cur == "caixas" and mini != null:
 		fx_t += delta
 		_fx_frame += 1
@@ -4639,8 +4703,8 @@ func _shop_refresh() -> void:
 		var src2: Array = game.CUES if shop_tab == "cue" else srcmap.get(shop_tab, game.FELTS)
 		for it in src2:
 			# a loja mostra tudo (o que você já tem fica com "JÁ É SEU", mas dá para dar de presente)
-			if it.has("event") or it.has("season"):
-				continue  # itens de evento ficam só no painel do evento; tacos de temporada só pelo ranking
+			if it.has("event") or it.has("season") or it.has("pass"):
+				continue  # evento: painel do evento; temporada: ranking; passe: só no passe (a loja mostra só o que dá para comprar)
 			if it.id != "dk_classico" and it.id != "wf_confete" and it.id != "rb_padrao" and (not owned_l.has(it.id) or (game.gift != null and game.gift.can_gift(it))):
 				items.append(it)
 	if items.is_empty():
@@ -4983,6 +5047,7 @@ func _buy(id: String, price: int) -> void:
 # ---------------------------------------------------------------- estatísticas / ajustes
 func _build_stats() -> void:
 	var v := mk_screen("stats", 16)
+	add_bg("stats", "res://assets/menu_bg.jpg", 0.25)  # mesmo fundo do lobby em todos os menus (e a mesa atrás não gasta nada)
 	v.add_child(mk_lbl("ESTATÍSTICAS", 60, Color("f4c542"), 12))
 	var p := panel(560, 330)
 	v.add_child(p)
@@ -5016,6 +5081,7 @@ func _stats_refresh() -> void:
 
 func _build_settings() -> void:
 	var v := mk_screen("settings", 12)
+	add_bg("settings", "res://assets/menu_bg.jpg", 0.25)  # mesmo fundo do lobby em todos os menus (e a mesa atrás não gasta nada)
 	v.add_child(mk_lbl("AJUSTES", 52, Color("f4c542"), 10))
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 22)
@@ -5183,7 +5249,7 @@ func _set_card(title: String, col: Color, icon: String) -> PanelContainer:
 func _set_row(parent: Container, key: String, title: String, sub: String, icon: String) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(540, 60)
+	b.custom_minimum_size = Vector2(540, 50)
 	b.add_theme_stylebox_override("normal", sbox(Color(1, 1, 1, 0.03), 14))
 	b.add_theme_stylebox_override("hover", sbox(Color(1, 1, 1, 0.07), 14))
 	b.add_theme_stylebox_override("pressed", sbox(Color(1, 1, 1, 0.1), 14))
@@ -5204,8 +5270,8 @@ func _set_row(parent: Container, key: String, title: String, sub: String, icon: 
 		var h := cv.size.y
 		var ic := Color("3ddc84") if on else Color(1, 1, 1, 0.35)
 		_set_icon(cv, icon, Vector2(30, h / 2), ic, on)
-		cv.draw_string(f, Vector2(62, h / 2 - 3), title, HORIZONTAL_ALIGNMENT_LEFT, w - 150, 20, Color.WHITE if on else Color(1, 1, 1, 0.6))
-		cv.draw_string(f, Vector2(62, h / 2 + 18), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 150, 14, Color(1, 1, 1, 0.42))
+		cv.draw_string(f, Vector2(62, h / 2 - 2), title, HORIZONTAL_ALIGNMENT_LEFT, w - 150, 18, Color.WHITE if on else Color(1, 1, 1, 0.6))
+		cv.draw_string(f, Vector2(62, h / 2 + 15), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 150, 13, Color(1, 1, 1, 0.42))
 		# chave
 		var sw := Rect2(w - 82, h / 2 - 15, 62, 30)
 		var track := Color(0.25, 0.28, 0.34).lerp(Color("1fa85a"), t)
@@ -5477,6 +5543,7 @@ var rp_hint: Label
 
 func _build_replays() -> void:
 	var v := mk_screen("replays", 12)
+	add_bg("replays", "res://assets/menu_bg.jpg", 0.25)  # mesmo fundo do lobby em todos os menus (e a mesa atrás não gasta nada)
 	rp_title = mk_lbl("MEUS REPLAYS", 48, Color("f4c542"), 10)
 	v.add_child(rp_title)
 	var row := HBoxContainer.new()

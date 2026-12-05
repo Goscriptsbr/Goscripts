@@ -19,16 +19,13 @@ const BOXES := [
 	{"id": "lendaria", "name": "CAIXA LENDÁRIA", "price": 12000, "cmin": 4000, "cmax": 12500, "item": 0.45, "imin": 2200, "imax": 11000, "col": Color("e0a82e"), "free": false},
 ]
 
-const CW := 9   # colunas de "prata" por quadradinho da raspadinha
-const CH := 6
 
 var raspa_card: Control
+var raspa_fx: Control
 var raspa_btn: Button
 var raspa_info: Label
 var raspa_syms: Array = []        # 9 símbolos (índices em RASPA_SYMS)
 var raspa_win := -1               # índice do símbolo premiado (-1 = não ganhou)
-var raspa_cover := PackedByteArray()  # 1 = ainda tem prata
-var raspa_open: Array = []        # quadradinho já revelado
 var raspa_active := false
 var raspa_last := Vector2(-1, -1)
 var raspa_done_t := -1.0
@@ -163,6 +160,25 @@ func _build_raspa() -> void:
 	raspa_card.draw.connect(_draw_raspa)
 	raspa_card.gui_input.connect(_raspa_input)
 	row.add_child(raspa_card)
+	cover_node = ColorRect.new()
+	cover_node.position = COVER.position
+	cover_node.size = COVER.size
+	cover_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = COVER_SHADER
+	sm.shader = sh
+	cover_node.material = sm
+	cover_node.visible = false
+	raspa_card.add_child(cover_node)
+	# camada por cima da prata: pozinho e brilhos
+	var fxl := Control.new()
+	fxl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fxl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fxl.draw.connect(_draw_raspa_fx.bind(fxl))
+	raspa_card.add_child(fxl)
+	raspa_fx = fxl
+	_mask_reset()
 	# painel da direita
 	var rp := PanelContainer.new()
 	rp.add_theme_stylebox_override("panel", ui.sbox(Color(0.03, 0.05, 0.1, 0.92), 28, Color(0.96, 0.77, 0.26, 0.6), 2, 16))
@@ -229,11 +245,11 @@ func raspa_refresh() -> void:
 
 func _raspa_buy() -> void:
 	if raspa_active:
-		for i in raspa_cover.size():
-			raspa_cover[i] = 0
 		for k in 9:
-			raspa_open[k] = true
+			if cell_left[k] > 0:
+				_clear_cell(k)
 		_raspa_check()
+		_mask_push()
 		return
 	var free := raspa_free()
 	if not free:
@@ -268,12 +284,9 @@ func _raspa_buy() -> void:
 			game.eco(int(sy[1]), 0, "raspa")
 	game.write_save()
 	ui.refresh_top()
-	raspa_cover = PackedByteArray()
-	raspa_cover.resize(9 * CW * CH)
-	raspa_cover.fill(1)
-	raspa_open = []
-	for k in 9:
-		raspa_open.append(false)
+	_mask_reset()
+	dust.clear()
+	spark.clear()
 	raspa_active = true
 	raspa_done_t = -1.0
 	game.mission_event("raspa", 1)
@@ -301,13 +314,139 @@ func _raspa_layout(win: int) -> Array:
 	return out
 
 
+# ---- RASPAGEM DE VERDADE: uma "máscara" fina (240x150) cobre os 9 quadradinhos; cada toque/arrasto
+# apaga um círculo exatamente onde o dedo passa. A prata é desenhada por um shader (brilho metálico,
+# moedas em relevo) que lê essa máscara: 1 desenho só, e a imagem só é atualizada quando raspa.
+const MW := 240
+const MH := 150
+const COVER := Rect2(36, 92, 480, 300)  # área da prata no bilhete (3x3 quadradinhos de 160x100)
+const BRUSH := 11                       # raio do "dedo" na máscara (≈ 22 px na tela)
+var mask_data := PackedByteArray()
+var mask_img: Image
+var mask_tex: ImageTexture
+var cover_node: ColorRect
+var cell_left: PackedInt32Array = PackedInt32Array()  # pixels de prata que ainda restam em cada quadradinho
+var cell_total := 0
+var dust: Array = []       # pozinho de prata que cai ao raspar
+var spark: Array = []      # moedinhas/brilhos quando ganha
+var raspa_t := 0.0
+
+const COVER_SHADER := """
+shader_type canvas_item;
+uniform sampler2D mask : filter_linear, repeat_disable;
+uniform float t = 0.0;
+float h21(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	vec2 uv = UV;
+	float m = texture(mask, uv).r;
+	if (m < 0.02) { discard; }
+	vec2 cell = uv * vec2(3.0, 3.0);
+	vec2 cuv = fract(cell);
+	// metal escovado com variação fina
+	float g = 0.55 + 0.10 * sin((uv.x * 5.0 + uv.y * 2.0) * 3.14159) + 0.08 * h21(floor(uv * vec2(480.0, 300.0))) + 0.10 * (1.0 - fract(cell.y));
+	vec3 col = vec3(g * 0.96, g, g * 1.06);
+	// moeda em relevo no centro de cada quadradinho
+	vec2 q = (cuv - 0.5) * vec2(1.6, 1.0);
+	float r = length(q);
+	float ring = smoothstep(0.03, 0.0, abs(r - 0.25)) ;
+	float inner = smoothstep(0.17, 0.15, r);
+	col += vec3(0.22) * ring * (q.y < 0.0 ? 1.0 : -0.9);
+	col += vec3(0.08) * inner * (0.5 - q.y);
+	// "S" do Sinucou dentro da moeda (traço simples)
+	float s1 = smoothstep(0.025, 0.0, abs(length(q - vec2(0.0, -0.05)) - 0.06)) * step(q.x, 0.02 + q.y * 0.0) ;
+	float s2 = smoothstep(0.025, 0.0, abs(length(q - vec2(0.0, 0.06)) - 0.06)) * step(-0.02, q.x);
+	col -= vec3(0.18) * clamp(s1 + s2, 0.0, 1.0) * inner;
+	// separação entre quadradinhos
+	float bd = min(min(cuv.x, 1.0 - cuv.x), min(cuv.y, 1.0 - cuv.y));
+	col *= 1.0 - 0.28 * smoothstep(0.035, 0.0, bd);
+	// brilho que passa
+	float sw = smoothstep(0.06, 0.0, abs(fract(uv.x * 0.8 - uv.y * 0.35 - t * 0.22) - 0.5) - 0.42);
+	col += vec3(0.30) * sw;
+	// borda da parte raspada mais escura (dá profundidade)
+	float edge = smoothstep(0.75, 0.25, m);
+	col *= 1.0 - 0.35 * edge;
+	COLOR = vec4(col, smoothstep(0.02, 0.5, m));
+}
+"""
+
+
+func _mask_reset() -> void:
+	mask_data = PackedByteArray()
+	mask_data.resize(MW * MH)
+	mask_data.fill(255)
+	cell_total = (MW / 3) * (MH / 3)
+	cell_left = PackedInt32Array()
+	cell_left.resize(9)
+	cell_left.fill(cell_total)
+	_mask_push()
+
+
+func _mask_push() -> void:
+	if mask_img == null:
+		mask_img = Image.create_from_data(MW, MH, false, Image.FORMAT_L8, mask_data)
+		mask_tex = ImageTexture.create_from_image(mask_img)
+		(cover_node.material as ShaderMaterial).set_shader_parameter("mask", mask_tex)
+	else:
+		mask_img.set_data(MW, MH, false, Image.FORMAT_L8, mask_data)
+		mask_tex.update(mask_img)
+
+
+# apaga um círculo da prata no ponto p (coordenadas do bilhete). Devolve quantos pixels saíram.
+func _stamp(p: Vector2) -> int:
+	var mx := int((p.x - COVER.position.x) / COVER.size.x * MW)
+	var my := int((p.y - COVER.position.y) / COVER.size.y * MH)
+	if mx < -BRUSH or my < -BRUSH or mx > MW + BRUSH or my > MH + BRUSH:
+		return 0
+	var n := 0
+	var r2 := BRUSH * BRUSH
+	var cw := MW / 3
+	var chh := MH / 3
+	for y in range(maxi(0, my - BRUSH), mini(MH, my + BRUSH + 1)):
+		var dy := y - my
+		var row := y * MW
+		for x in range(maxi(0, mx - BRUSH), mini(MW, mx + BRUSH + 1)):
+			var dx := x - mx
+			var d2 := dx * dx + dy * dy
+			if d2 > r2:
+				continue
+			var i := row + x
+			var v := mask_data[i]
+			if v == 0:
+				continue
+			# borda do "dedo" macia e um pouco irregular, como raspadinha de verdade
+			var nv := 0 if d2 < r2 * 0.6 else mini(int(v), int(255.0 * (float(d2) / float(r2) - 0.6) / 0.4) + ((x * 7 + y * 13) % 40))
+			if nv < 30:
+				nv = 0
+			if nv < v:
+				mask_data[i] = nv
+				if nv == 0:
+					var k := mini(2, y / chh) * 3 + mini(2, x / cw)
+					cell_left[k] -= 1
+					n += 1
+	return n
+
+
+func _clear_cell(k: int) -> void:
+	var cw := MW / 3
+	var chh := MH / 3
+	var x0 := (k % 3) * cw
+	var y0 := (k / 3) * chh
+	for y in range(y0, y0 + chh):
+		for x in range(x0, x0 + cw):
+			mask_data[y * MW + x] = 0
+	cell_left[k] = 0
+	# pozinho saindo do quadradinho inteiro
+	var cr := _cell_rect(k)
+	for i in 10:
+		dust.append({"p": cr.position + Vector2(randf() * cr.size.x, randf() * cr.size.y), "v": Vector2(randf_range(-40, 40), randf_range(-80, 10)), "life": 0.7})
+
+
+func _cell_open(k: int) -> bool:
+	return cell_left.size() == 9 and cell_left[k] <= 0
+
+
 func _cell_rect(k: int) -> Rect2:
-	var gx := 40.0
-	var gy := 96.0
-	var cw := 160.0
-	var ch := 92.0
-	var gap := 0.0
-	return Rect2(gx + (k % 3) * (cw + gap), gy + (k / 3) * (ch + gap + 8.0), cw - 8.0, ch)
+	return Rect2(COVER.position.x + (k % 3) * 160.0 + 4.0, COVER.position.y + (k / 3) * 100.0 + 4.0, 152.0, 92.0)
 
 
 func _raspa_input(ev: InputEvent) -> void:
@@ -324,71 +463,83 @@ func _raspa_input(ev: InputEvent) -> void:
 		p = ev.position
 	elif ev is InputEventScreenDrag:
 		p = ev.position
+	elif ev is InputEventScreenTouch:
+		if ev.pressed:
+			p = ev.position
+			raspa_last = p
+		else:
+			raspa_last = Vector2(-1, -1)
 	if p.x < 0:
 		return
 	var a := raspa_last if raspa_last.x >= 0 else p
-	var changed := false
-	var n := maxi(1, int(a.distance_to(p) / 8.0))
-	for s in n + 1:
-		if _scratch_at(a.lerp(p, float(s) / float(n))):
-			changed = true
+	var got := 0
+	var steps := maxi(1, int(a.distance_to(p) / 6.0))
+	for s in steps + 1:
+		got += _stamp(a.lerp(p, float(s) / float(steps)))
 	raspa_last = p
-	if changed:
-		if Engine.get_process_frames() % 3 == 0:
-			game.play("tick", 0.15)
+	if got > 0:
+		if dust.size() < 60:
+			for i in mini(4, 1 + got / 30):
+				dust.append({"p": p + Vector2(randf_range(-14, 14), randf_range(-10, 10)), "v": Vector2(randf_range(-60, 60), randf_range(-40, 60)), "life": 0.6})
+		if Engine.get_process_frames() % 4 == 0:
+			game.play("tick", 0.12)
 		_raspa_check()
-		raspa_card.queue_redraw()
+		_mask_push()
 
 
 func _scratch_at(p: Vector2) -> bool:
-	var hit := false
-	var rad := 20.0
-	for k in 9:
-		if raspa_open[k]:
-			continue
-		var r := _cell_rect(k)
-		if not r.grow(rad).has_point(p):
-			continue
-		var tw := r.size.x / CW
-		var th := r.size.y / CH
-		for j in CH:
-			for i in CW:
-				var idx := k * CW * CH + j * CW + i
-				if raspa_cover[idx] == 0:
-					continue
-				var tc := r.position + Vector2((i + 0.5) * tw, (j + 0.5) * th)
-				if tc.distance_to(p) < rad:
-					raspa_cover[idx] = 0
-					hit = true
-	return hit
+	return _stamp(p) > 0
 
 
 func _raspa_check() -> void:
 	var all := true
 	for k in 9:
-		if not raspa_open[k]:
-			var left := 0
-			for t in CW * CH:
-				left += raspa_cover[k * CW * CH + t]
-			if left < CW * CH * 0.45:
-				raspa_open[k] = true
-				for t in CW * CH:
-					raspa_cover[k * CW * CH + t] = 0
+		if cell_left[k] > 0:
+			# raspou ~65% do quadradinho: revela o resto sozinho
+			if cell_left[k] < int(cell_total * 0.35):
+				_clear_cell(k)
 			else:
 				all = false
 	if all and raspa_active:
 		raspa_active = false
 		raspa_done_t = 0.0
-		raspa_card.queue_redraw()
+		_mask_push()
 		if raspa_win >= 0:
 			var sy: Array = RASPA_SYMS[raspa_win]
 			var rw: Dictionary = {"grana": int(sy[1])} if sy[0] == "g" else {"coins": int(sy[1])}
 			var txt: String = ("+%d GRANA" % int(sy[1])) if sy[0] == "g" else ("+%d MOEDAS" % int(sy[1]))
-			ui.get_tree().create_timer(0.7).timeout.connect(func(): ui.show_reward("Raspadinha premiada!", txt, rw))
+			for k in 9:
+				if int(raspa_syms[k]) == raspa_win:
+					var cc := _cell_rect(k).get_center()
+					for i in 14:
+						spark.append({"p": cc, "v": Vector2.from_angle(randf() * TAU) * randf_range(80, 220), "life": 1.2, "g": sy[0] == "g"})
+			game.play("cash", 0.8)
+			ui.get_tree().create_timer(1.1).timeout.connect(func(): ui.show_reward("Raspadinha premiada!", txt, rw))
 		else:
 			game.play("lose", 0.5)
 			ui.say("Não foi dessa vez! Tente outra raspadinha.", 2.5)
 		raspa_refresh()
+
+
+# chamado a cada quadro pela tela (só quando a raspadinha está aberta)
+func tick(delta: float) -> void:
+	raspa_t += delta
+	if cover_node != null and cover_node.visible:
+		(cover_node.material as ShaderMaterial).set_shader_parameter("t", raspa_t)
+	var busy := not dust.is_empty() or not spark.is_empty() or (raspa_done_t >= 0.0 and raspa_done_t < 3.0)
+	for arr in [dust, spark]:
+		for i in range(arr.size() - 1, -1, -1):
+			var d: Dictionary = arr[i]
+			d.life = float(d.life) - delta
+			if float(d.life) <= 0.0:
+				arr.remove_at(i)
+				continue
+			d.v = Vector2(d.v) + Vector2(0, 420.0 * delta)
+			d.p = Vector2(d.p) + Vector2(d.v) * delta
+	if raspa_done_t >= 0.0:
+		raspa_done_t += delta
+	if busy:
+		raspa_card.queue_redraw()
 
 
 # símbolo: moedas (pilha com valor) ou Grana
@@ -414,59 +565,97 @@ func _sym(c: CanvasItem, sy: Array, p: Vector2, s: float) -> void:
 func _draw_raspa() -> void:
 	var c := raspa_card
 	var r := Rect2(Vector2.ZERO, c.size)
-	# bilhete dourado
+	var f := _f()
+	# bilhete: borda dourada com brilho, "picotes" nas laterais e fundo vinho com raios de luz
 	var sh: StyleBoxFlat = ui.sbox(Color(0, 0, 0, 0), 26)
-	sh.shadow_color = Color(1.0, 0.75, 0.2, 0.25)
-	sh.shadow_size = 24
+	sh.shadow_color = Color(1.0, 0.72, 0.2, 0.30)
+	sh.shadow_size = 26
 	c.draw_style_box(sh, r)
-	c.draw_style_box(ui.sbox(Color("f4c542"), 26, Color("fff2b0"), 3, 0), r)
-	c.draw_style_box(ui.sbox(Color("2a1606"), 20), r.grow(-10))
-	for k in 24:
-		var a := float(k) / 24.0 * TAU
-		c.draw_circle(Vector2(r.size.x / 2.0, 52) + Vector2.from_angle(a) * Vector2(250, 28), 1.8, Color(1, 0.85, 0.4, 0.25))
-	c.draw_string_outline(_f(), Vector2(0, 66), "SINUCOU  •  RASPE E GANHE", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 28, 6, Color("2a1606"))
-	c.draw_string(_f(), Vector2(0, 66), "SINUCOU  •  RASPE E GANHE", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 28, Color("ffd35a"))
+	c.draw_style_box(ui.sbox(Color("c98a12"), 26), r)
+	c.draw_style_box(ui.sbox(Color("f6c945"), 24), r.grow(-3))
+	c.draw_style_box(ui.sbox(Color("fff2b0"), 22), Rect2(r.position + Vector2(6, 5), Vector2(r.size.x - 12, 10)))
+	var inner := r.grow(-12)
+	var ib: StyleBoxFlat = ui.sbox(Color("3a0718"), 18)
+	c.draw_style_box(ib, inner)
+	var ctop := Vector2(r.size.x / 2.0, 40)
+	for k in 16:
+		var a0 := PI * (0.05 + 0.9 * float(k) / 15.0)
+		var d0 := Vector2.from_angle(a0 - 0.035)
+		var d1 := Vector2.from_angle(a0 + 0.035)
+		game.tb_poly(PackedVector2Array([ctop, ctop + d0 * 420.0, ctop + d1 * 420.0]), Color(1, 0.75, 0.3, 0.05))
+	game.tb_circle(Vector2(r.size.x / 2.0, 250), 230, Color(0.75, 0.1, 0.25, 0.18), 48)
+	for k in 26:
+		var sp := Vector2(24 + fposmod(float(k) * 97.3, r.size.x - 48), 24 + fposmod(float(k) * 53.7, r.size.y - 48))
+		var tw := 0.5 + 0.5 * sin(raspa_t * 2.0 + float(k))
+		game.tb_circle(sp, 1.4 + tw, Color(1, 0.9, 0.6, 0.35 * tw), 6)
+	game.tb_flush(c)
+	# picotes (meia-lua) nas laterais
+	for side in [0.0, r.size.x]:
+		c.draw_circle(Vector2(side, r.size.y * 0.5), 16, Color("07101c"))
+	# faixa do título
+	var rib := Rect2(70, 22, r.size.x - 140, 50)
+	c.draw_colored_polygon(PackedVector2Array([rib.position + Vector2(-26, 8), rib.position, rib.position + Vector2(0, rib.size.y), rib.position + Vector2(-26, rib.size.y + 8), rib.position + Vector2(-14, rib.size.y * 0.5 + 6)]), Color("a8740c"))
+	c.draw_colored_polygon(PackedVector2Array([Vector2(rib.end.x + 26, rib.position.y + 8), Vector2(rib.end.x, rib.position.y), rib.end, Vector2(rib.end.x + 26, rib.end.y + 8), Vector2(rib.end.x + 14, rib.position.y + rib.size.y * 0.5 + 6)]), Color("a8740c"))
+	c.draw_style_box(ui.sbox(Color("f6c945"), 10, Color("fff2b0"), 2, 0), rib)
+	c.draw_string_outline(f, Vector2(rib.position.x, rib.position.y + 35), "RASPADINHA DA SORTE", HORIZONTAL_ALIGNMENT_CENTER, rib.size.x, 26, 4, Color("fff6c8"))
+	c.draw_string(f, Vector2(rib.position.x, rib.position.y + 35), "RASPADINHA DA SORTE", HORIZONTAL_ALIGNMENT_CENTER, rib.size.x, 26, Color("5a2a02"))
+	c.draw_string(f, Vector2(0, 86), "ache 3 iguais e ganhe o prêmio", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, Color(1, 0.88, 0.6, 0.75))
+	# quadradinhos (papel creme); os premiados brilham quando revelados
 	var has := raspa_syms.size() == 9
 	for k in 9:
 		var cr := _cell_rect(k)
 		var win := has and raspa_win >= 0 and int(raspa_syms[k]) == raspa_win and not raspa_active
-		c.draw_style_box(ui.sbox(Color("fff6dc") if not win else Color("fff1a8"), 12, Color("ffd35a") if win else Color(0.6, 0.45, 0.2, 0.5), 3 if win else 1, 0), cr)
+		if win:
+			var pul := 0.5 + 0.5 * sin(raspa_t * 6.0)
+			var gl: StyleBoxFlat = ui.sbox(Color(0, 0, 0, 0), 12)
+			gl.shadow_color = Color(1.0, 0.85, 0.3, 0.55 + 0.35 * pul)
+			gl.shadow_size = int(10 + 8 * pul)
+			c.draw_style_box(gl, cr)
+		c.draw_style_box(ui.sbox(Color("fff3d6") if not win else Color("fff0a0"), 12, Color("ffd35a") if win else Color(0.55, 0.35, 0.15, 0.6), 3 if win else 1, 0), cr)
+		c.draw_style_box(ui.sbox(Color(1, 1, 1, 0.5), 10), Rect2(cr.position + Vector2(4, 3), Vector2(cr.size.x - 8, 10)))
 		if has:
 			var sy: Array = RASPA_SYMS[int(raspa_syms[k])]
 			_sym(c, sy, cr.get_center() + Vector2(0, -12), 1.0)
-			var lab: String = ("%d GRANA" % int(sy[1])) if sy[0] == "g" else str(int(sy[1]))
-			c.draw_string(_f(), Vector2(cr.position.x, cr.end.y - 10), lab, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x, 18, Color("3a2402"))
-		else:
-			c.draw_string(_f(), Vector2(cr.position.x, cr.get_center().y + 10), "?", HORIZONTAL_ALIGNMENT_CENTER, cr.size.x, 34, Color(0.6, 0.45, 0.2, 0.35))
 	game.tb_flush(c)
-	# prata por cima (um único comando de desenho)
-	if raspa_active:
-		var pts := PackedVector2Array()
-		var cols := PackedColorArray()
-		var idx := PackedInt32Array()
+	if has:
 		for k in 9:
-			if raspa_open[k]:
-				continue
 			var cr := _cell_rect(k)
-			var tw := cr.size.x / CW
-			var th := cr.size.y / CH
-			for j in CH:
-				for i in CW:
-					if raspa_cover[k * CW * CH + j * CW + i] == 0:
-						continue
-					var p0 := cr.position + Vector2(i * tw, j * th)
-					var shade := 0.74 + 0.12 * sin(float(i + j) * 0.9 + float(k)) + 0.08 * float((i + j * 3) % 2)
-					var col := Color(shade, shade + 0.02, shade + 0.06)
-					var o := pts.size()
-					pts.append_array([p0, p0 + Vector2(tw + 0.6, 0), p0 + Vector2(tw + 0.6, th + 0.6), p0 + Vector2(0, th + 0.6)])
-					cols.append_array([col, col, col.darkened(0.08), col.darkened(0.08)])
-					idx.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
-		if not idx.is_empty():
-			RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(), idx, pts, cols)
-	elif not has:
-		c.draw_style_box(ui.sbox(Color(0, 0, 0, 0.55), 16), Rect2(120, 170, 320, 90))
-		c.draw_string(_f(), Vector2(120, 210), "Compre ou pegue a grátis", HORIZONTAL_ALIGNMENT_CENTER, 320, 20, Color.WHITE)
-		c.draw_string(_f(), Vector2(120, 238), "e raspe com o dedo", HORIZONTAL_ALIGNMENT_CENTER, 320, 16, Color(1, 1, 1, 0.7))
+			var sy: Array = RASPA_SYMS[int(raspa_syms[k])]
+			var lab: String = ("%d GRANA" % int(sy[1])) if sy[0] == "g" else str(int(sy[1]))
+			c.draw_string(f, Vector2(cr.position.x, cr.end.y - 10), lab, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x, 18, Color("4a2a06"))
+	c.draw_string(f, Vector2(0, r.size.y - 14), "SINUCOU  •  SÉRIE NATAL 2026", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, Color(1, 0.85, 0.5, 0.5))
+	# prata (shader) por cima dos símbolos
+	cover_node.visible = raspa_active or not has
+	if raspa_fx != null:
+		raspa_fx.queue_redraw()
+
+
+# por cima da prata: aviso "compre/raspe", pozinho e moedinhas da vitória
+func _draw_raspa_fx(c: Control) -> void:
+	var has := raspa_syms.size() == 9
+	if not has and not raspa_active:
+		var br := Rect2(130, 196, 300, 92)
+		c.draw_style_box(ui.sbox(Color(0.02, 0.03, 0.06, 0.82), 18, Color(1, 0.85, 0.4, 0.6), 2, 0), br)
+		c.draw_string(_f(), Vector2(br.position.x, br.position.y + 40), "Pegue a grátis ou compre", HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 19, Color.WHITE)
+		c.draw_string(_f(), Vector2(br.position.x, br.position.y + 68), "e raspe com o dedo", HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 15, Color(1, 1, 1, 0.7))
+	elif raspa_active and cell_left.size() == 9 and cell_left[0] == cell_total and cell_left[4] == cell_total and cell_left[8] == cell_total:
+		var bob := sin(raspa_t * 3.0) * 6.0
+		var hp := Vector2(COVER.get_center().x + 40, COVER.get_center().y + 40 + bob)
+		c.draw_string_outline(_f(), Vector2(0, COVER.position.y + 160), "RASPE AQUI", HORIZONTAL_ALIGNMENT_CENTER, c.size.x, 30, 6, Color(0.15, 0.15, 0.2, 0.7))
+		c.draw_string(_f(), Vector2(0, COVER.position.y + 160), "RASPE AQUI", HORIZONTAL_ALIGNMENT_CENTER, c.size.x, 30, Color(1, 1, 1, 0.92))
+		c.draw_circle(hp, 12, Color(1, 1, 1, 0.85))
+		c.draw_circle(hp, 18, Color(1, 1, 1, 0.25))
+	for d in dust:
+		var a := clampf(float(d.life) / 0.6, 0.0, 1.0)
+		game.tb_circle(d.p, 2.2, Color(0.85, 0.87, 0.92, a), 6)
+	for d in spark:
+		var a2 := clampf(float(d.life) / 1.2, 0.0, 1.0)
+		if bool(d.g):
+			game.tb_circle(d.p, 5.0, Color(0.7, 0.45, 1.0, a2), 8)
+		else:
+			game.tb_circle(d.p, 6.0, Color(0.88, 0.62, 0.15, a2), 10)
+			game.tb_circle(d.p, 4.2, Color(1.0, 0.85, 0.3, a2), 10)
+	game.tb_flush(c)
 
 
 # ------------------------------------------------------------------ CAIXAS
