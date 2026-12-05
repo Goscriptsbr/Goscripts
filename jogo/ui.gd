@@ -7196,8 +7196,11 @@ func _rank_render() -> void:
 
 
 # prévia animada do efeito de vitória na loja
+# leve: desenha em lote, anima a 20 quadros/s, limita as partículas e PARA quando o cartão
+# não está aparecendo (outra aba, rolado para fora da tela ou loja fechada)
 func _wfx_preview(pv: Control, kind: String) -> void:
 	var VF = load("res://victory_fx.gd")
+	var B = load("res://batch.gd")
 	var st := {"ps": [], "t": 0.0}
 	var rng := RandomNumberGenerator.new()
 	var dc := Control.new()
@@ -7206,16 +7209,24 @@ func _wfx_preview(pv: Control, kind: String) -> void:
 	dc.clip_contents = true
 	dc.draw.connect(func():
 		dc.draw_style_box(sbox(Color(0.02, 0.04, 0.08), 14), Rect2(Vector2.ZERO, Vector2(184, 150)))
-		VF.draw_fx(dc, Vector2(184, 150), st.ps, st.t, kind)
+		var bb = B.new(dc)
+		VF.draw_fx(bb, Vector2(184, 150), st.ps, st.t, kind)
+		bb.flush()
 		dc.draw_string(ThemeDB.fallback_font, Vector2(0, 84), "VITÓRIA!", HORIZONTAL_ALIGNMENT_CENTER, 184, 26, Color("f4c542")))
 	pv.add_child(dc)
 	var tw := dc.create_tween().set_loops()
 	tw.tween_callback(func():
-		st.t = float(st.t) + 0.033
+		if not dc.is_visible_in_tree() or cur != "shop":
+			return
+		var vr := dc.get_viewport_rect()
+		if not vr.intersects(dc.get_global_rect()):
+			return
+		st.t = float(st.t) + 0.05
 		VF.t_global = float(st.t)
-		VF.spawn(st.ps, Vector2(184, 150), kind, 0.033 * 0.35, rng)
-		VF.step(st.ps, 0.033, kind)
-		dc.queue_redraw()).set_delay(0.033)
+		if (st.ps as Array).size() < 70:
+			VF.spawn(st.ps, Vector2(184, 150), kind, 0.05 * 0.35, rng)
+		VF.step(st.ps, 0.05, kind)
+		dc.queue_redraw()).set_delay(0.05)
 
 
 func _packs_render() -> void:

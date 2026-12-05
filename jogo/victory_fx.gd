@@ -16,7 +16,12 @@ func play(k: String) -> void:
 	canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(canvas)
-	canvas.draw.connect(func(): draw_fx(canvas, canvas.get_viewport_rect().size, parts, t, kind))
+	# tudo desenhado em lote (um comando só para a GPU), por mais partículas que tenha
+	var B = load("res://batch.gd")
+	canvas.draw.connect(func():
+		var bb = B.new(canvas)
+		draw_fx(bb, canvas.get_viewport_rect().size, parts, t, kind)
+		bb.flush())
 	rng.randomize()
 
 
@@ -156,7 +161,7 @@ static func heart_poly(p: Vector2, sz: float) -> PackedVector2Array:
 const BALL_COLS := [Color("f2c21b"), Color("1f4fbf"), Color("d0281f"), Color("5a2a8a"), Color("f07a1a"), Color("1e8a3c"), Color("7a1c1c"), Color("111111")]
 
 
-static func draw_layers(c: CanvasItem, vs: Vector2, t: float, k: String) -> void:
+static func draw_layers(c, vs: Vector2, t: float, k: String) -> void:
 	var sc := vs.x / 1280.0
 	match k:
 		"aurora":
@@ -267,7 +272,7 @@ static func draw_layers(c: CanvasItem, vs: Vector2, t: float, k: String) -> void
 			c.draw_line(hd - fw * hs * 0.2 - nn * hs * 0.6, hd - fw * hs * 1.1 - nn * hs * 1.3, Color("ffe08a"), 3.0)
 
 
-static func draw_fx(c: CanvasItem, vs: Vector2, ps: Array, t: float, k: String) -> void:
+static func draw_fx(c, vs: Vector2, ps: Array, t: float, k: String) -> void:
 	draw_layers(c, vs, t, k)
 	for q in ps:
 		if q.has("tw"):
