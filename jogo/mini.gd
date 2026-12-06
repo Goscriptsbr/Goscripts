@@ -1,8 +1,8 @@
 extends RefCounted
-# Central de MINIJOGOS: Roleta (tela que já existia), Raspadinha e Caixas.
+# Central de MINIJOGOS: Roleta (tela que já existia), Raspadinha e Pacotes.
 # Tudo só com MOEDAS do jogo (nada de dinheiro de verdade). Cada um tem 1 grátis por dia.
 # Desempenho: a raspadinha desenha a "prata" toda num único comando para a GPU e só
-# redesenha quando o dedo raspa; as caixas só animam enquanto estão abrindo.
+# redesenha quando o dedo raspa; os pacotes só animam quando a tela está aberta.
 
 var ui
 var game
@@ -12,11 +12,14 @@ const RASPA_PRICE := 500
 const RASPA_SYMS := [["c", 300, 24.0], ["c", 700, 13.0], ["c", 1500, 6.0], ["c", 5000, 1.5], ["g", 5, 2.5]]
 const RASPA_LOSE := 53.0
 
-# caixas: preço, prêmio em moedas (mín/máx), chance de vir item, faixa de preço do item
+# pacotes: quantos prêmios vêm dentro e o preço (só moedas). O Comum é grátis 1 vez por dia.
 const BOXES := [
-	{"id": "comum", "name": "CAIXA COMUM", "price": 1500, "cmin": 500, "cmax": 1600, "item": 0.40, "imin": 1, "imax": 1300, "col": Color("2f7fd6"), "free": true},
-	{"id": "rara", "name": "CAIXA RARA", "price": 4500, "cmin": 1500, "cmax": 4800, "item": 0.45, "imin": 900, "imax": 2700, "col": Color("8a4ad6"), "free": false},
-	{"id": "lendaria", "name": "CAIXA LENDÁRIA", "price": 12000, "cmin": 4000, "cmax": 12500, "item": 0.45, "imin": 2200, "imax": 11000, "col": Color("e0a82e"), "free": false},
+	{"id": "comum", "name": "PACOTE COMUM", "short": "COMUM", "price": 1500, "slots": 1, "col": Color("2f86d8"), "free": true,
+		"l1": "1 prêmio", "l2": "moedas ou um item"},
+	{"id": "raro", "name": "PACOTE RARO", "short": "RARO", "price": 5000, "slots": 3, "col": Color("9a4fe0"), "free": false,
+		"l1": "3 prêmios", "l2": "moedas e itens (1 item garantido)"},
+	{"id": "epico", "name": "PACOTE ÉPICO", "short": "ÉPICO", "price": 18000, "slots": 5, "col": Color("e39a1c"), "free": false,
+		"l1": "5 prêmios", "l2": "itens melhores, moedas e GRANA"},
 ]
 
 
@@ -68,7 +71,7 @@ func add_tabs(sname: String) -> void:
 	col.add_theme_constant_override("separation", 12)
 	col.position = Vector2(14, 120)
 	scr.add_child(col)
-	for t in [["roleta", "ROLETA", "wheel"], ["raspa", "RASPADINHA", "raspa"], ["caixas", "CAIXAS", "box"]]:
+	for t in [["roleta", "ROLETA", "wheel"], ["raspa", "RASPADINHA", "raspa"], ["caixas", "PACOTES", "box"]]:
 		var b := Button.new()
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
@@ -122,7 +125,7 @@ func icon(c: CanvasItem, kind: String, p: Vector2, s: float = 1.0) -> void:
 		c.draw_line(p + Vector2(-10, 4) * s, p + Vector2(10, -4) * s, Color("8a5a10"), 3.0 * s)
 		c.draw_circle(p + Vector2(12, -8) * s, 4 * s, Color.WHITE)
 	elif kind == "box":
-		draw_box(c, p + Vector2(0, 4) * s, 34.0 * s, Color("e0a82e"), 0.0)
+		draw_pack(c, p + Vector2(0, 2) * s, 30.0 * s, Color("e39a1c"), "", 0.0)
 
 
 # baú desenhado: corpo, faixas, fechadura; lid = 0 fechado .. 1 aberto
@@ -658,16 +661,149 @@ func _draw_raspa_fx(c: Control) -> void:
 	game.tb_flush(c)
 
 
-# ------------------------------------------------------------------ CAIXAS
+# ------------------------------------------------------------------ PACOTES
+# pacote de verdade: embalagem metalizada com as pontas seladas e o símbolo do Sinucou em relevo
+# (afundado, na cor do próprio pacote). t = tempo (brilho que passa), tear = 0..1 rasgando o topo.
+func draw_pack(c: CanvasItem, p: Vector2, w: float, col: Color, label: String, t: float, tear: float = 0.0, shake: float = 0.0) -> void:
+	var h := w * 1.42
+	var rot := sin(t * 38.0) * 0.06 * shake
+	c.draw_set_transform(p, rot, Vector2.ONE)
+	var hw := w / 2.0
+	var hh := h / 2.0
+	var seal := h * 0.085
+	# sombra no chão
+	c.draw_colored_polygon(_ell(Vector2(0, hh + w * 0.05), hw * 0.95, w * 0.07), Color(0, 0, 0, 0.28))
+	# corpo "estufado": mais claro no meio, escuro nas laterais
+	var prof := [0.62, 0.86, 1.06, 1.12, 1.04, 0.84, 0.6]
+	var xs := [-1.0, -0.72, -0.34, 0.0, 0.34, 0.72, 1.0]
+	var top := -hh + seal
+	var bot := hh - seal
+	for i in 6:
+		var x0: float = xs[i] * hw
+		var x1: float = xs[i + 1] * hw
+		var c0 := _shade(col, prof[i])
+		var c1 := _shade(col, prof[i + 1])
+		c.draw_polygon(PackedVector2Array([Vector2(x0, top), Vector2(x1, top), Vector2(x1, bot), Vector2(x0, bot)]),
+			PackedColorArray([c0.darkened(0.12), c1.darkened(0.12), c1.darkened(0.08), c0.darkened(0.08)]))
+	# brilho metalizado que passa na diagonal (recortado no corpo)
+	var sx := fposmod(t * 0.35, 1.6) * 2.0 - 1.3
+	var band := PackedVector2Array([Vector2((sx - 0.16) * w - hh * 0.5, top), Vector2((sx + 0.02) * w - hh * 0.5, top), Vector2((sx + 0.02) * w + hh * 0.5, bot), Vector2((sx - 0.16) * w + hh * 0.5, bot)])
+	var body := PackedVector2Array([Vector2(-hw, top), Vector2(hw, top), Vector2(hw, bot), Vector2(-hw, bot)])
+	for poly in Geometry2D.intersect_polygons(band, body):
+		c.draw_colored_polygon(poly, Color(1, 1, 1, 0.13))
+	c.draw_line(Vector2(-hw + w * 0.07, top + 4), Vector2(-hw + w * 0.07, bot - 4), Color(1, 1, 1, 0.12), maxf(1.0, w * 0.018))
+	# símbolo do Sinucou afundado
+	_emblem(c, Vector2(0, -h * 0.07), w * 0.3, col)
+	var f: Font = ThemeDB.fallback_font
+	var fs := int(w * 0.105)
+	if fs >= 6:
+		_deboss_text(c, f, Vector2(-hw, h * 0.2), "SINUCOU", w, fs, col)
+	# faixa com o nome do pacote
+	if label != "":
+		var by := h * 0.27
+		var br := Rect2(-hw, by, w, h * 0.1)
+		c.draw_rect(br, col.darkened(0.55))
+		c.draw_rect(Rect2(-hw, by, w, maxf(1.0, w * 0.012)), Color(1, 0.85, 0.4, 0.8))
+		c.draw_rect(Rect2(-hw, br.end.y - maxf(1.0, w * 0.012), w, maxf(1.0, w * 0.012)), Color(1, 0.85, 0.4, 0.8))
+		var lfs := int(w * 0.085)
+		c.draw_string(f, Vector2(-hw, by + br.size.y * 0.5 + lfs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, w, lfs, Color("ffe08a"))
+	# selos de cima e de baixo (serrilhados, com frisos)
+	var tear_off := Vector2(tear * w * 0.25, -tear * h * 0.5)
+	_seal(c, -hh, seal, hw, col, true, tear_off, tear * 0.5)
+	_seal(c, hh - seal, seal, hw, col, false, Vector2.ZERO, 0.0)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _shade(col: Color, k: float) -> Color:
+	return col.lightened(k - 1.0) if k > 1.0 else col.darkened(1.0 - k)
+
+
+func _ell(ctr: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in 16:
+		pts.append(ctr + Vector2(cos(k * TAU / 16.0) * rx, sin(k * TAU / 16.0) * ry))
+	return pts
+
+
+func _seal(c: CanvasItem, y: float, sh: float, hw: float, col: Color, is_top: bool, off: Vector2, rot: float) -> void:
+	var teeth := 12
+	var tw := hw * 2.0 / teeth
+	var pts := PackedVector2Array()
+	var edge := y if is_top else y + sh
+	var inner := y + sh if is_top else y
+	var dz := sh * 0.28 * (-1.0 if is_top else 1.0)
+	pts.append(Vector2(-hw, inner))
+	for k in teeth + 1:
+		pts.append(Vector2(-hw + k * tw, edge + (dz if k % 2 == 1 else 0.0)))
+	pts.append(Vector2(hw, inner))
+	var xf := Transform2D(rot, off)
+	var tp := PackedVector2Array()
+	for q in pts:
+		tp.append(xf * q)
+	c.draw_colored_polygon(tp, col.darkened(0.3))
+	for k in 9:
+		var x := -hw + (k + 0.5) * hw * 2.0 / 9.0
+		c.draw_line(xf * Vector2(x, y + sh * 0.18), xf * Vector2(x, y + sh * 0.82), Color(0, 0, 0, 0.18), maxf(1.0, hw * 0.03))
+		c.draw_line(xf * Vector2(x + hw * 0.035, y + sh * 0.18), xf * Vector2(x + hw * 0.035, y + sh * 0.82), Color(1, 1, 1, 0.12), maxf(1.0, hw * 0.02))
+	c.draw_line(xf * Vector2(-hw, inner), xf * Vector2(hw, inner), Color(0, 0, 0, 0.3), maxf(1.0, hw * 0.025))
+
+
+# relevo afundado: sombra em cima/esquerda, luz embaixo/direita e o fundo um pouco mais escuro
+func _emblem(c: CanvasItem, ctr: Vector2, s: float, col: Color) -> void:
+	var d := maxf(1.0, s * 0.035)
+	var face := col.darkened(0.16)
+	var passes := [[Color(0, 0, 0, 0.42), Vector2(-d, -d)], [Color(1, 1, 1, 0.3), Vector2(d, d)], [face, Vector2.ZERO]]
+	var card_c := Vector2(s * 0.42, -s * 0.18)
+	var card := PackedVector2Array()
+	var cxf := Transform2D(0.28, Vector2.ZERO)
+	for q in [Vector2(-0.3, -0.42), Vector2(0.3, -0.42), Vector2(0.3, 0.42), Vector2(-0.3, 0.42)]:
+		card.append(cxf * (q * s))
+	var ball_c := Vector2(-s * 0.12, s * 0.08)
+	for ps in passes:
+		var pc: Color = ps[0]
+		var o: Vector2 = ps[1]
+		c.draw_arc(ctr + o, s * 0.98, 0, TAU, 48, pc, s * 0.075, true)
+		var cp := PackedVector2Array()
+		for q in card:
+			cp.append(q + ctr + card_c + o)
+		c.draw_colored_polygon(cp, pc)
+		c.draw_circle(ctr + ball_c + o, s * 0.5, pc, true, -1.0, true)
+	# separa a bola da carta (vinco)
+	c.draw_arc(ctr + ball_c, s * 0.52, -1.25, 0.65, 18, Color(0, 0, 0, 0.32), maxf(1.0, s * 0.04), true)
+	# detalhes em relevo (saltados) dentro do símbolo: círculo do 8, o "8", o "A" e o naipe
+	var f: Font = ThemeDB.fallback_font
+	var dc := face.lightened(0.1)
+	for ps2 in [[Color(1, 1, 1, 0.28), Vector2(-d, -d) * 0.7], [Color(0, 0, 0, 0.32), Vector2(d, d) * 0.7], [dc, Vector2.ZERO]]:
+		var pc2: Color = ps2[0]
+		var o2: Vector2 = ps2[1]
+		c.draw_arc(ctr + ball_c + o2, s * 0.24, 0, TAU, 32, pc2, maxf(1.0, s * 0.05), true)
+		var fs := int(s * 0.32)
+		if fs >= 5:
+			c.draw_string(f, ctr + ball_c + o2 + Vector2(-s * 0.2, fs * 0.36), "8", HORIZONTAL_ALIGNMENT_CENTER, s * 0.4, fs, pc2)
+		var sp := ctr + card_c + o2 + Vector2(s * 0.12, s * 0.06)
+		c.draw_colored_polygon(PackedVector2Array([sp + Vector2(0, -s * 0.13), sp + Vector2(s * 0.1, 0), sp + Vector2(0, s * 0.06), sp + Vector2(-s * 0.1, 0)]), pc2)
+		c.draw_line(sp + Vector2(0, s * 0.02), sp + Vector2(0, s * 0.14), pc2, maxf(1.0, s * 0.04))
+		var afs := int(s * 0.2)
+		if afs >= 5:
+			c.draw_string(f, ctr + card_c + o2 + Vector2(-s * 0.2, -s * 0.12), "A", HORIZONTAL_ALIGNMENT_LEFT, -1, afs, pc2)
+
+
+func _deboss_text(c: CanvasItem, f: Font, pos: Vector2, txt: String, w: float, fs: int, col: Color) -> void:
+	var d := maxf(1.0, fs * 0.07)
+	c.draw_string(f, pos + Vector2(-d, -d), txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(0, 0, 0, 0.42))
+	c.draw_string(f, pos + Vector2(d, d), txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(1, 1, 1, 0.3))
+	c.draw_string(f, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col.darkened(0.16))
+
+
 func _build_caixas() -> void:
-	var v: VBoxContainer = ui.mk_screen("caixas", 14)
+	var v: VBoxContainer = ui.mk_screen("caixas", 10)
 	ui.add_bg("caixas", "res://assets/menu_bg.jpg", 0.35)
 	var tt := Control.new()
-	tt.custom_minimum_size = Vector2(900, 70)
+	tt.custom_minimum_size = Vector2(900, 66)
 	tt.draw.connect(func():
-		tt.draw_string_outline(_f(), Vector2(0, 44), "CAIXAS", HORIZONTAL_ALIGNMENT_CENTER, 900, 44, 8, Color("3a2402"))
-		tt.draw_string(_f(), Vector2(0, 44), "CAIXAS", HORIZONTAL_ALIGNMENT_CENTER, 900, 44, Color("f7c33a"))
-		tt.draw_string(_f(), Vector2(0, 68), "Moedas ou um item que você ainda não tem  •  Caixa Comum grátis todo dia", HORIZONTAL_ALIGNMENT_CENTER, 900, 15, Color(1, 1, 1, 0.6)))
+		tt.draw_string_outline(_f(), Vector2(0, 42), "PACOTES", HORIZONTAL_ALIGNMENT_CENTER, 900, 44, 8, Color("3a2402"))
+		tt.draw_string(_f(), Vector2(0, 42), "PACOTES", HORIZONTAL_ALIGNMENT_CENTER, 900, 44, Color("f7c33a"))
+		tt.draw_string(_f(), Vector2(0, 64), "Abra e resgate na hora  •  itens que você ainda não tem  •  Pacote Comum grátis todo dia", HORIZONTAL_ALIGNMENT_CENTER, 900, 15, Color(1, 1, 1, 0.6)))
 	v.add_child(tt)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
@@ -676,41 +812,48 @@ func _build_caixas() -> void:
 	box_btns.clear()
 	for bx in BOXES:
 		var card := Control.new()
-		card.custom_minimum_size = Vector2(300, 400)
+		card.custom_minimum_size = Vector2(300, 430)
 		var b: Dictionary = bx
 		card.draw.connect(func():
 			var r := Rect2(Vector2.ZERO, card.size)
 			var col: Color = b.col
 			var gl: StyleBoxFlat = ui.sbox(Color(0, 0, 0, 0), 24)
-			gl.shadow_color = Color(col.r, col.g, col.b, 0.35)
+			gl.shadow_color = Color(col.r, col.g, col.b, 0.32)
 			gl.shadow_size = 18
 			card.draw_style_box(gl, r)
 			card.draw_style_box(ui.sbox(Color(0.03, 0.05, 0.1, 0.94), 24, Color(col.lightened(0.3).r, col.lightened(0.3).g, col.lightened(0.3).b, 0.8), 2, 0), r)
-			var top := Rect2(2, 2, r.size.x - 4, 200)
-			var tsb: StyleBoxFlat = ui.sbox(col.darkened(0.45), 0)
+			var top := Rect2(2, 2, r.size.x - 4, 250)
+			var tsb: StyleBoxFlat = ui.sbox(col.darkened(0.55), 0)
 			tsb.corner_radius_top_left = 22
 			tsb.corner_radius_top_right = 22
 			card.draw_style_box(tsb, top)
-			card.draw_circle(top.get_center(), 90, Color(col.r, col.g, col.b, 0.18))
-			card.draw_circle(top.get_center(), 60, Color(col.r, col.g, col.b, 0.18))
-			var bob := sin(ui.fx_t * 2.0 + float(b.price) * 0.001) * 4.0
-			draw_box(card, top.get_center() + Vector2(0, 14 + bob), 130.0, col, 0.0)
-			card.draw_string(_f(), Vector2(0, 236), str(b.name), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, Color.WHITE)
-			card.draw_string(_f(), Vector2(0, 262), "%d a %d moedas" % [int(b.cmin), int(b.cmax)], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, Color(1, 1, 1, 0.65))
-			card.draw_string(_f(), Vector2(0, 284), "ou item de até %d (%d%%)" % [int(b.imax), int(float(b.item) * 100.0)], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, Color(1, 1, 1, 0.65))
+			card.draw_circle(top.get_center(), 110, Color(col.r, col.g, col.b, 0.12))
+			card.draw_circle(top.get_center(), 76, Color(col.r, col.g, col.b, 0.14))
+			var seed := float(b.price) * 0.001
+			var bob := sin(ui.fx_t * 2.0 + seed) * 4.0
+			draw_pack(card, top.get_center() + Vector2(0, 6 + bob), 138.0, col, str(b.short), ui.fx_t + seed * 3.0)
+			# quantidade de prêmios (pontinhos)
+			var n := int(b.slots)
+			for k in n:
+				var dp := Vector2(r.size.x / 2.0 + (k - (n - 1) / 2.0) * 18.0, 266)
+				card.draw_circle(dp, 6, col.lightened(0.35))
+				card.draw_arc(dp, 6, 0, TAU, 16, Color(1, 1, 1, 0.6), 1.5, true)
+			card.draw_string(_f(), Vector2(0, 300), str(b.name), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, Color.WHITE)
+			card.draw_string(_f(), Vector2(0, 326), str(b.l1), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, col.lightened(0.45))
+			card.draw_string(_f(), Vector2(0, 348), str(b.l2), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(1, 1, 1, 0.62))
 			if bool(b.free) and box_free():
 				var fr := Rect2(r.size.x / 2.0 - 60, 14, 120, 30)
 				card.draw_style_box(ui.sbox(Color("3ddc84"), 15), fr)
 				card.draw_string(_f(), Vector2(fr.position.x, fr.position.y + 21), "GRÁTIS HOJE", HORIZONTAL_ALIGNMENT_CENTER, fr.size.x, 15, Color("06301c")))
-		var bb: Button = ui.mk_btn("", 256, 58, b.col.darkened(0.1), 21)
-		bb.position = Vector2(22, 318)
+		var bb: Button = ui.mk_btn("", 256, 56, b.col.darkened(0.1), 21)
+		bb.position = Vector2(22, 362)
 		bb.pressed.connect(func(): _box_open(b))
 		card.add_child(bb)
 		card.set_meta("btn", bb)
 		card.set_meta("box", b)
 		box_btns.append(card)
 		row.add_child(card)
-	var back: Button = ui.mk_btn("◀  VOLTAR", 300, 54, ui.GRAY, 22)
+	var back: Button = ui.mk_btn("◀  VOLTAR", 300, 52, ui.GRAY, 22)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): ui.show_screen("main"))
 	v.add_child(back)
@@ -749,6 +892,69 @@ func _pool(lo: int, hi: int) -> Array:
 	return out
 
 
+# sorteia um item da faixa sem repetir (os mais caros com chance menor, mais ainda no Comum)
+func _pick_item(lo: int, hi: int, taken: Array, bias: float) -> Dictionary:
+	var pool: Array = []
+	for it in _pool(lo, hi):
+		if not taken.has(str(it.id)):
+			pool.append(it)
+	if pool.is_empty():
+		return {}
+	var ws: Array = []
+	var tot := 0.0
+	for it in pool:
+		var w := 1.0 / pow(maxf(1.0, float(it.price) / 500.0), bias)
+		ws.append(w)
+		tot += w
+	var r := randf() * tot
+	for i in pool.size():
+		r -= float(ws[i])
+		if r <= 0.0:
+			return pool[i]
+	return pool[pool.size() - 1]
+
+
+func _coins(lo: int, hi: int) -> int:
+	var v := lo + int(float(hi - lo) * pow(randf(), 2.0))
+	return int(round(v / 50.0)) * 50
+
+
+# o que vem em cada pacote. Cada prêmio: {"coins": n} | {"grana": n} | {"item": id}
+func roll_pack(id: String) -> Array:
+	var out: Array = []
+	var taken: Array = []
+	var add_item := func(lo: int, hi: int, bias: float, cmin: int, cmax: int) -> void:
+		var it: Dictionary = _pick_item(lo, hi, taken, bias)
+		if it.is_empty():
+			out.append({"coins": _coins(cmin, cmax)})
+		else:
+			taken.append(str(it.id))
+			out.append({"item": str(it.id)})
+	match id:
+		"comum":
+			if randf() < 0.4:
+				add_item.call(1, 1300, 1.2, 300, 1500)
+			else:
+				out.append({"coins": _coins(300, 1500)})
+		"raro":
+			add_item.call(1, 3000, 0.8, 800, 2500)
+			for k in 2:
+				if randf() < 0.4:
+					add_item.call(1, 3000, 0.8, 600, 2200)
+				else:
+					out.append({"coins": _coins(500, 2200)})
+		"epico":
+			out.append({"grana": int(round(lerpf(15.0, 50.0, pow(randf(), 2.0))))})
+			add_item.call(1500, 12000, 0.35, 2500, 6000)
+			add_item.call(600, 6000, 0.5, 2000, 5000)
+			for k in 2:
+				if randf() < 0.5:
+					add_item.call(1, 12000, 0.4, 1500, 6000)
+				else:
+					out.append({"coins": _coins(1500, 6000)})
+	return out
+
+
 func _box_open(b: Dictionary) -> void:
 	var free: bool = bool(b.free) and box_free()
 	if not free and int(game.save.coins) < int(b.price):
@@ -758,33 +964,37 @@ func _box_open(b: Dictionary) -> void:
 		game.save["box_day"] = today()
 	else:
 		game.save.coins = int(game.save.coins) - int(b.price)
-		game.eco(-int(b.price), 0, "caixa")
-	# sorteio
-	var reward := {}
-	var big := ""
-	var pool := _pool(int(b.imin), int(b.imax))
-	if randf() < float(b.item) and not pool.is_empty():
-		var it: Dictionary = pool[randi() % pool.size()]
-		game.save.owned.append(str(it.id))
-		reward = {"item": str(it.id)}
-		big = str(it.name).to_upper()
-	else:
-		var span := int(b.cmax) - int(b.cmin)
-		# mais chance de valores baixos, raros os altos
-		var v := int(b.cmin) + int(float(span) * pow(randf(), 2.2))
-		v = int(round(v / 50.0)) * 50
-		game.save.coins = int(game.save.coins) + v
-		game.eco(v, 0, "caixa")
-		reward = {"coins": v}
-		big = "+%d MOEDAS" % v
+		game.eco(-int(b.price), 0, "pacote")
+	var prizes := roll_pack(str(b.id))
+	var tc := 0
+	var tg := 0
+	for pz in prizes:
+		if pz.has("item"):
+			game.save.owned.append(str(pz.item))
+		elif pz.has("grana"):
+			tg += int(pz.grana)
+		else:
+			tc += int(pz.coins)
+	if tc > 0 or tg > 0:
+		game.save.coins = int(game.save.coins) + tc
+		game.save.grana = int(game.save.grana) + tg
+		game.eco(tc, tg, "pacote")
 	game.mission_event("box", 1)
 	game.write_save()
+	game.check_achs()
 	ui.refresh_top()
 	caixas_refresh()
-	_box_anim(b, func(): ui.show_reward(str(b.name).capitalize(), big, reward))
+	_box_anim(b, func(): _show_prizes(b, prizes))
 
 
-# abertura: a caixa treme, a tampa pula e sai um clarão; aí mostra o prêmio
+func _item_of(id: String) -> Dictionary:
+	for it in game.FELTS + game.CUES + game.ELITE + game.DECKS + game.WFX + game.RAILS:
+		if str(it.id) == id:
+			return it
+	return {}
+
+
+# abertura: o pacote treme, o selo de cima rasga e sai um clarão
 func _box_anim(b: Dictionary, done: Callable) -> void:
 	ui.close_modal()
 	var ml := Control.new()
@@ -793,7 +1003,7 @@ func _box_anim(b: Dictionary, done: Callable) -> void:
 	ui.root.add_child(ml)
 	ui.modal_layer = ml
 	var dimr := ColorRect.new()
-	dimr.color = Color(0, 0.01, 0.03, 0.8)
+	dimr.color = Color(0, 0.01, 0.03, 0.82)
 	dimr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ml.add_child(dimr)
 	var c := Control.new()
@@ -804,22 +1014,147 @@ func _box_anim(b: Dictionary, done: Callable) -> void:
 	var col: Color = b.col
 	c.draw.connect(func():
 		var t: float = st.t
-		var ctr := c.size / 2.0 + Vector2(0, 30)
-		var shake := 0.0 if t > 0.9 else sin(t * 60.0) * 6.0 * minf(1.0, t * 2.0)
-		var lid := clampf((t - 0.9) / 0.25, 0.0, 1.0)
-		if t > 0.85:
-			var fl := clampf((t - 0.85) / 0.4, 0.0, 1.0)
+		var ctr := c.size / 2.0 + Vector2(0, 20)
+		var shake := clampf(t * 1.6, 0.0, 1.0) if t < 1.0 else 0.0
+		var tear := clampf((t - 1.0) / 0.3, 0.0, 1.0)
+		if t > 0.95:
+			var fl := clampf((t - 0.95) / 0.45, 0.0, 1.0)
+			var org := ctr + Vector2(0, -150)
 			for k in 14:
 				var a := float(k) / 14.0 * TAU + t
-				c.draw_colored_polygon(PackedVector2Array([ctr + Vector2(0, -40), ctr + Vector2(0, -40) + Vector2.from_angle(a - 0.09) * 520.0 * fl, ctr + Vector2(0, -40) + Vector2.from_angle(a + 0.09) * 520.0 * fl]), Color(1, 0.85, 0.4, 0.10 * fl))
-			c.draw_circle(ctr + Vector2(0, -40), 160.0 * fl, Color(1, 0.95, 0.7, 0.35 * (1.0 - fl)))
-		draw_box(c, ctr + Vector2(shake, 0), 220.0, col, lid))
+				c.draw_colored_polygon(PackedVector2Array([org, org + Vector2.from_angle(a - 0.09) * 560.0 * fl, org + Vector2.from_angle(a + 0.09) * 560.0 * fl]), Color(1, 0.85, 0.4, 0.10 * fl))
+			c.draw_circle(org, 180.0 * fl, Color(1, 0.95, 0.7, 0.4 * (1.0 - fl)))
+		var sc := 1.0 + 0.06 * sin(t * 9.0) * shake
+		draw_pack(c, ctr, 230.0 * sc, col, str(b.short), t * 2.0, tear, shake))
 	game.play("whoosh", 0.6)
 	var tw: Tween = ui.create_tween()
 	tw.tween_method(func(x: float):
 		st.t = x
 		c.queue_redraw()
-		, 0.0, 1.35, 1.35)
+		, 0.0, 1.45, 1.45)
 	tw.tween_callback(func():
 		game.play("gift", 0.9)
 		done.call())
+
+
+# prêmios: cartões que aparecem um por um; moedas e grana somadas embaixo
+func _show_prizes(b: Dictionary, prizes: Array) -> void:
+	ui.close_modal()
+	game.play("win")
+	var ml := Control.new()
+	ml.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ml.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui.root.add_child(ml)
+	ui.modal_layer = ml
+	var dimr := ColorRect.new()
+	dimr.color = Color(0, 0.01, 0.03, 0.86)
+	dimr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ml.add_child(dimr)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ml.add_child(cc)
+	var col: Color = b.col
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	cc.add_child(vb)
+	var ttl := Control.new()
+	ttl.custom_minimum_size = Vector2(1000, 74)
+	ttl.draw.connect(func():
+		var f := _f()
+		ttl.draw_string(f, Vector2(0, 20), str(b.name), HORIZONTAL_ALIGNMENT_CENTER, 1000, 18, col.lightened(0.4))
+		ttl.draw_string_outline(f, Vector2(0, 68), "VOCÊ GANHOU!", HORIZONTAL_ALIGNMENT_CENTER, 1000, 46, 10, Color("3a2402"))
+		ttl.draw_string(f, Vector2(0, 68), "VOCÊ GANHOU!", HORIZONTAL_ALIGNMENT_CENTER, 1000, 46, Color("f7c33a")))
+	vb.add_child(ttl)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var n := prizes.size()
+	var cw := 230.0 if n <= 3 else 196.0
+	row.add_theme_constant_override("separation", 14 if n <= 3 else 10)
+	vb.add_child(row)
+	var cards: Array = []
+	for i in n:
+		var pz: Dictionary = prizes[i]
+		var pc := PanelContainer.new()
+		var rare := "item" in pz or "grana" in pz
+		var bc: Color = Color("f4c542") if rare else col.lightened(0.2)
+		var sb: StyleBoxFlat = ui.sbox(Color(0.05, 0.07, 0.13, 0.98), 20, bc, 3, 10)
+		sb.shadow_color = Color(bc.r, bc.g, bc.b, 0.3)
+		sb.shadow_size = 14
+		pc.add_theme_stylebox_override("panel", sb)
+		pc.custom_minimum_size = Vector2(cw, 250)
+		var iv := VBoxContainer.new()
+		iv.add_theme_constant_override("separation", 6)
+		iv.alignment = BoxContainer.ALIGNMENT_CENTER
+		pc.add_child(iv)
+		var holder := CenterContainer.new()
+		holder.custom_minimum_size = Vector2(cw - 20, 160)
+		iv.add_child(holder)
+		var ic: Control = ui.reward_icon(pz, 64.0)
+		if ic.custom_minimum_size.x > cw - 20:
+			var k := (cw - 20) / ic.custom_minimum_size.x
+			ic.scale = Vector2(k, k)
+			var wrap := Control.new()
+			wrap.custom_minimum_size = ic.custom_minimum_size * k
+			wrap.add_child(ic)
+			holder.add_child(wrap)
+		else:
+			holder.add_child(ic)
+		var txt := ""
+		var sub := ""
+		if pz.has("item"):
+			var it := _item_of(str(pz.item))
+			txt = str(it.get("name", "Item")).to_upper()
+			var kind := "MESA"
+			if it.has("shaft"):
+				kind = "TACO"
+			elif it.has("deck"):
+				kind = "BARALHO"
+			elif it.has("wfx"):
+				kind = "EFEITO DE VITÓRIA"
+			elif str(it.get("id", "")).begins_with("rb_"):
+				kind = "BORDA"
+			sub = "NOVO  •  " + kind
+		elif pz.has("grana"):
+			txt = "+%d GRANA" % int(pz.grana)
+			sub = "grana"
+		else:
+			txt = "+%d MOEDAS" % int(pz.coins)
+			sub = "moedas"
+		var l1: Label = ui.mk_lbl(txt, 20 if txt.length() < 16 else 16, Color.WHITE, 4)
+		l1.custom_minimum_size = Vector2(cw - 20, 0)
+		l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		iv.add_child(l1)
+		iv.add_child(ui.mk_lbl(sub, 14, Color("f4c542") if rare else Color(1, 1, 1, 0.55), 2))
+		row.add_child(pc)
+		pc.modulate.a = 0.0
+		cards.append(pc)
+	var tc := 0
+	var tg := 0
+	for pz in prizes:
+		tc += int(pz.get("coins", 0))
+		tg += int(pz.get("grana", 0))
+	var ok: Button = ui.mk_btn("PEGAR TUDO!" if n > 1 else "PEGAR!", 320, 66, ui.GOLD, 28)
+	ok.add_theme_color_override("font_color", Color("3a2402"))
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ok.modulate.a = 0.0
+	ok.pressed.connect(func():
+		if tc > 0 and is_instance_valid(row):
+			ui._fly_coins(row.get_global_rect().get_center(), tc)
+		ui.close_modal()
+		caixas_refresh())
+	vb.add_child(ok)
+	await ui.get_tree().process_frame
+	# um por um, com "pop"
+	for i in cards.size():
+		var pc: Control = cards[i]
+		if not is_instance_valid(pc):
+			return
+		pc.pivot_offset = pc.size / 2.0
+		pc.scale = Vector2(0.3, 0.3)
+		var tw := pc.create_tween().set_parallel()
+		tw.tween_property(pc, "modulate:a", 1.0, 0.18).set_delay(0.22 * i)
+		tw.tween_property(pc, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.22 * i)
+		tw.tween_callback(func(): game.play("click", 0.7)).set_delay(0.22 * i)
+	var ot := ok.create_tween()
+	ot.tween_property(ok, "modulate:a", 1.0, 0.25).set_delay(0.22 * cards.size() + 0.2)

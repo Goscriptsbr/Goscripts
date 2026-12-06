@@ -110,6 +110,13 @@ func _build_warmup() -> void:
 		plain.draw_circle(Vector2(10, 10), 6, Color.WHITE)
 		plain.draw_line(Vector2.ZERO, Vector2(20, 20), Color.WHITE, 3.0))
 	warm.add_child(plain)
+	# shader das figuras dos efeitos de vitória (compila agora, não na hora da comemoração)
+	var SPR = load("res://wfx_sprites.gd")
+	var sl = SPR.layer(warm, false)
+	sl.node.position = Vector2(80, 120)
+	sl.begin()
+	sl.put(0, Vector2(10, 10), 0.0, 20.0, 20.0, Color.WHITE)
+	sl.end()
 	var tx := TextureRect.new()
 	tx.texture = logo_tex
 	tx.size = Vector2(32, 32)

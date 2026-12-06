@@ -458,12 +458,9 @@ func _build_topbar() -> void:
 		pb.set_anchors_preset(Control.PRESET_FULL_RECT)
 		pb.pressed.connect(func():
 			if cur == "main" or cur == "shop" or cur == "inv":
+				# os pacotes agora ficam em MINIJOGOS
 				game.play("click", 0.6)
-				shop_tab = "pack"
-				if cur == "shop":
-					_shop_refresh()
-				else:
-					show_screen("shop"))
+				show_screen("caixas"))
 		pill.add_child(pb)
 	top_center = HBoxContainer.new()
 	top_center.add_theme_constant_override("separation", 14)
@@ -937,7 +934,7 @@ func _build_main() -> void:
 	var h3 := menu_card("ONLINE", "jogadores do mundo todo", Color("3b8cff"), _art_online)
 	h3.pressed.connect(open_online_pick)
 	hr.add_child(h3)
-	var h4 := menu_card("MINIJOGOS", "roleta  •  raspadinha  •  caixas", Color("b45cff"), _art_mini)
+	var h4 := menu_card("MINIJOGOS", "roleta  •  raspadinha  •  pacotes", Color("b45cff"), _art_mini)
 	h4.pressed.connect(func(): show_screen("roleta" if game.can_spin() or not mini.any_free() else ("raspa" if mini.raspa_free() else "caixas")))
 	hr.add_child(h4)
 	spin_top_btn = h4
@@ -1333,7 +1330,7 @@ func _art_mini(c: Control, r: Rect2) -> void:
 	c.draw_set_transform(ctr + Vector2(-r.size.x * 0.2, -14), sin(fx_t * 0.8) * 0.4, Vector2(2.3, 2.3))
 	_small_icon(c, "wheel", Vector2.ZERO)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	mini.draw_box(c, ctr + Vector2(r.size.x * 0.2, 4 + sin(fx_t * 2.0) * 3.0), 74.0, Color("e0a82e"), 0.0)
+	mini.draw_pack(c, ctr + Vector2(r.size.x * 0.24, 2 + sin(fx_t * 2.0) * 3.0), 62.0, Color("e39a1c"), "", fx_t)
 	mini.icon(c, "raspa", ctr + Vector2(-4, r.size.y * 0.3), 1.3)
 
 
@@ -4172,7 +4169,7 @@ func _build_shop() -> void:
 	tabs.add_theme_constant_override("separation", 14)
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(tabs)
-	for k in [["felt", "MESAS"], ["rail", "BORDAS"], ["cue", "TACOS"], ["elite", "★ ELITE"], ["deck", "BARALHOS"], ["wfx", "EFEITOS"], ["pack", "PACOTES"]]:
+	for k in [["felt", "MESAS"], ["rail", "BORDAS"], ["cue", "TACOS"], ["elite", "★ ELITE"], ["deck", "BARALHOS"], ["wfx", "EFEITOS"]]:
 		var b := mk_btn(k[1], 152, 54, GRAY, 20)
 		b.pressed.connect(_shop_tab.bind(k[0]))
 		tab_btns[k[0]] = b
@@ -7201,31 +7198,58 @@ func _rank_render() -> void:
 func _wfx_preview(pv: Control, kind: String) -> void:
 	var VF = load("res://victory_fx.gd")
 	var B = load("res://batch.gd")
-	var st := {"ps": [], "t": 0.0}
+	var SPR = load("res://wfx_sprites.gd")
+	var st := {"ps": [], "t": 0.0, "L": null, "K": null}
 	var rng := RandomNumberGenerator.new()
 	var dc := Control.new()
 	dc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dc.clip_contents = true
+	# fundo e texto ficam em nós separados para as figuras (placa de vídeo) ficarem entre eles
+	var bgc := Control.new()
+	bgc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bgc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bgc.draw.connect(func():
+		bgc.draw_style_box(sbox(Color(0.02, 0.04, 0.08), 14), Rect2(Vector2.ZERO, Vector2(184, 150))))
 	dc.draw.connect(func():
-		dc.draw_style_box(sbox(Color(0.02, 0.04, 0.08), 14), Rect2(Vector2.ZERO, Vector2(184, 150)))
 		var bb = B.new(dc)
-		VF.draw_fx(bb, Vector2(184, 150), st.ps, st.t, kind)
-		bb.flush()
-		dc.draw_string(ThemeDB.fallback_font, Vector2(0, 84), "VITÓRIA!", HORIZONTAL_ALIGNMENT_CENTER, 184, 26, Color("f4c542")))
+		if st.L != null:
+			VF.draw_layers(bb, Vector2(184, 150), st.t, kind, st.K)
+			VF.draw_extra(bb, Vector2(184, 150), st.ps, st.t, kind)
+			st.K.end()
+			st.L.end()
+		else:
+			VF.draw_fx(bb, Vector2(184, 150), st.ps, st.t, kind)
+		bb.flush())
+	var txc := Control.new()
+	txc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	txc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	txc.draw.connect(func():
+		txc.draw_string(ThemeDB.fallback_font, Vector2(0, 84), "VITÓRIA!", HORIZONTAL_ALIGNMENT_CENTER, 184, 26, Color("f4c542")))
+	pv.add_child(bgc)
 	pv.add_child(dc)
+	pv.add_child(txc)
 	var tw := dc.create_tween().set_loops()
 	tw.tween_callback(func():
-		if not dc.is_visible_in_tree() or cur != "shop":
+		# anima na loja e também dentro de uma janela aberta (prêmio de pacote, por exemplo)
+		var in_modal: bool = modal_layer != null and is_instance_valid(modal_layer) and modal_layer.is_ancestor_of(dc)
+		if not dc.is_visible_in_tree() or (cur != "shop" and not in_modal):
 			return
 		var vr := dc.get_viewport_rect()
 		if not vr.intersects(dc.get_global_rect()):
 			return
 		st.t = float(st.t) + 0.05
 		VF.t_global = float(st.t)
-		if (st.ps as Array).size() < 70:
-			VF.spawn(st.ps, Vector2(184, 150), kind, 0.05 * 0.35, rng)
+		if (st.ps as Array).size() < 60:
+			VF.spawn(st.ps, Vector2(184, 150), kind, 0.05 * 0.6, rng)
 		VF.step(st.ps, 0.05, kind)
+		if st.L == null and SPR.atlas != null:
+			st.L = SPR.layer(dc, false)
+			st.K = SPR.layer(dc, true)
+		if st.L != null:
+			st.K.begin()
+			st.L.begin()
+			VF.fill(st.L, Vector2(184, 150), st.ps, st.t, kind)
 		dc.queue_redraw()).set_delay(0.05)
 
 

@@ -936,6 +936,8 @@ func _ready() -> void:
 			add_child(sp)
 			sp.start(self)
 			splash_node = sp
+		# folha de figuras dos efeitos de vitória: feita agora, atrás da tela de carregamento
+		load("res://wfx_sprites.gd").bake(self)
 		get_tree().create_timer(4.6).timeout.connect(_daily_after_splash)
 		if not has_screen and FileAccess.file_exists(MATCH_FILE):
 			get_tree().create_timer(4.4 if not args.has("--nosplash") else 0.3).timeout.connect(_offer_resume)
@@ -1792,8 +1794,9 @@ func perf_report() -> void:
 	var fps := float(pf_frames) / pf_time
 	var slow := float(pf_slow) / float(pf_frames) * 100.0
 	var hpm := float(pf_hitch) / (pf_time / 60.0)
-	# celular sofrendo (abaixo de ~42 FPS ou muitas travadinhas): liga o modo leve sozinho, uma vez, e avisa
-	if not lite() and not bool(save.get("gfx_auto_done", false)) and (fps < 42.0 or hpm > 8.0):
+	# celular sofrendo (abaixo de ~52 FPS, mais de 10% de quadros lentos ou muitas travadinhas):
+	# liga o modo leve sozinho, uma vez, e avisa
+	if not lite() and not bool(save.get("gfx_auto_done", false)) and (fps < 52.0 or slow > 10.0 or hpm > 8.0):
 		save["gfx_lite"] = true
 		save["gfx_auto_done"] = true
 		write_save()
@@ -2612,6 +2615,8 @@ func draw_impact(c: CanvasItem, f: Dictionary, font: Font) -> void:
 
 # efeito de batida dos tacos ELITE (só visual: usa randf à vontade, não mexe na física)
 func spawn_impact(kind: String, p: Vector2, ang: float, pw: float) -> void:
+	if lite():
+		return # modo leve: sem partículas do efeito do taco na tacada
 	var back := ang + PI
 	var k := 0.6 + pw
 	var add := func(d: Dictionary) -> void:
@@ -4499,7 +4504,8 @@ func _process(delta: float) -> void:
 	var fx_div := 4 if low_perf or lite() else 2
 	if edge_node != null:
 		var em_s := edge_mode()
-		edge_node.visible = em_s != ""
+		# modo leve: na partida as luzes da borda desligam (alivia a placa de vídeo de celular fraco)
+		edge_node.visible = em_s != "" and not (lite() and st != St.MENU and st != St.OVER)
 		if edge_node.visible:
 			# a geometria só é refeita quando troca a borda; a animação é toda na GPU (custo ~zero na CPU)
 			if em_s != _edge_built:
@@ -5740,7 +5746,7 @@ const MISSION_POOL := [
 	{"id": "sinuca_w3", "ev": "sinuca_win", "n": 3, "txt": "Ganhe 3 partidas de sinuca", "r": 220},
 	{"id": "truco_call8", "ev": "truco_call", "n": 8, "txt": "Peça TRUCO 8 vezes", "r": 140},
 	{"id": "raspa1", "ev": "raspa", "n": 1, "txt": "Jogue 1 raspadinha", "r": 60},
-	{"id": "box1", "ev": "box", "n": 1, "txt": "Abra 1 caixa", "r": 60},
+	{"id": "box1", "ev": "box", "n": 1, "txt": "Abra 1 pacote", "r": 60},
 ]
 const MISSIONS_PER_DAY := 5
 const STREAK_REWARDS := [50, 75, 100, 150, 200, 300, 500]
