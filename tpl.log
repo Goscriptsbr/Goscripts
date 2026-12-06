@@ -1,0 +1,20 @@
+Godot Engine v4.7.1.stable.official.a13da4feb - https://godotengine.org
+
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1770)
+   GDScript backtrace (most recent call first):
+       [0] draw_pack (res://mini.gd:693)
+       [1] _art_mini (res://ui.gd:1333)
+       [2] <anonymous lambda> (res://ui.gd:1237)
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1770)
+   GDScript backtrace (most recent call first):
+       [0] draw_pack (res://mini.gd:693)
+       [1] _art_mini (res://ui.gd:1333)
+       [2] <anonymous lambda> (res://ui.gd:1237)
+ERROR: Invalid polygon data, triangulation failed.
+   at: canvas_item_add_polygon (servers/rendering/renderer_canvas_cull.cpp:1770)
+   GDScript backtrace (most recent call first):
+       [0] draw_pack (res://mini.gd:693)
+       [1] _art_mini (res://ui.gd:1333)
+       [2] <anonymous lambda> (res://ui.gd:1237)
