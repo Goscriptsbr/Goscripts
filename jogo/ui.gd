@@ -4071,84 +4071,139 @@ func _build_passe() -> void:
 	v.add_child(back)
 
 
+# estado de cada cartão do passe (só refaz o cartão que mudou: abrir o passe não engasga)
+var _pass_state := {}
+var _pass_cards := {}
+var _pass_building := false
+var _pass_dirty := false
+
+
+func _pass_card(lv: int, lvl: int) -> Control:
+	var got: bool = game.save.pass_got.has(lv)
+	var open: bool = lv <= lvl
+	var r: Dictionary = game.pass_reward(lv)
+	var big: bool = r.has("item")
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(170 if big else 150, 316)
+	var bc: Color = GOLD if (open and not got) else (Color(1, 1, 1, 0.18) if not big else Color("a24cff"))
+	card.add_theme_stylebox_override("panel", sbox(Color(0.03, 0.06, 0.1, 0.92) if open else Color(0.02, 0.03, 0.05, 0.85), 20, bc, 3, 8))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	card.add_child(margin(vb, 10))
+	vb.add_child(mk_lbl("NÍVEL %d" % lv, 22, Color("f4c542") if open else Color(1, 1, 1, 0.45), 4))
+	var ic: Control
+	if r.has("item"):
+		var item: Dictionary = {}
+		for it in game.FELTS + game.CUES + game.RAILS:
+			if it.id == r.item:
+				item = it
+		ic = Control.new()
+		ic.custom_minimum_size = Vector2(130, 90)
+		ic.clip_contents = true
+		if item.has("shaft"):
+			_cue_preview(ic, item, Vector2(56, 52), 120.0, -30.0, 16.0, 0.6, [])
+		else:
+			_mini_table(ic, item, 130.0)
+	elif r.has("spins"):
+		ic = Control.new()
+		ic.custom_minimum_size = Vector2(64, 64)
+		var icn: Control = ic
+		var sf := func():
+			var cc := [Color("2f7fd6"), Color("1fa85a"), Color("c94444"), Color("e3a928"), Color("8e44ad"), Color("16897f")]
+			for k in 6:
+				var pts := PackedVector2Array([Vector2(32, 32)])
+				for j in 7:
+					pts.append(Vector2(32, 32) + Vector2.from_angle(float(k) * TAU / 6.0 + float(j) * TAU / 36.0) * 28.0)
+				icn.draw_colored_polygon(pts, cc[k])
+			icn.draw_arc(Vector2(32, 32), 29, 0, TAU, 32, Color("f4c542"), 3.0)
+			icn.draw_circle(Vector2(32, 32), 7, Color("1b1e2b"))
+			icn.draw_colored_polygon(PackedVector2Array([Vector2(25, 0), Vector2(39, 0), Vector2(32, 12)]), Color("c0392b"))
+		ic.draw.connect(sf)
+	elif r.has("grana"):
+		ic = grana_icon(64)
+	else:
+		ic = coin_icon(64)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if not open:
+		ic.modulate = Color(1, 1, 1, 0.35)
+	vb.add_child(ic)
+	var lb := mk_lbl(r.txt, 17, Color.WHITE if open else Color(1, 1, 1, 0.5), 3)
+	lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lb.custom_minimum_size = Vector2(130, 48)
+	vb.add_child(lb)
+	var b: Button
+	if got:
+		b = mk_btn("✓ PEGO", 130, 50, Color(0.12, 0.3, 0.2), 20)
+		b.disabled = true
+	elif open:
+		b = mk_btn("PEGAR", 130, 50, GREEN, 22)
+		b.pressed.connect(_pass_claim.bind(lv))
+	else:
+		b = mk_btn("BLOQUEADO", 130, 50, GRAY, 16)
+		b.disabled = true
+	vb.add_child(b)
+	return card
+
+
 func _pass_refresh() -> void:
-	for c in pass_row.get_children():
-		c.queue_free()
 	var lvl: int = game.player_level()
 	var xl: Vector2i = game.xp_in_level()
 	pass_head.text = "%s  •  termina em %d dias   •   Seu nível: %d   •   %d/%d XP" % [str(game.SEASON.name), game.season_days_left(), lvl, xl.x, xl.y]
 	pass_bar.value = int(game.xp_norm()) % 100
 	var first := -1
-	for lv in range(2, game.PASS_MAX + 1):
-		var r: Dictionary = game.pass_reward(lv)
-		var got: bool = game.save.pass_got.has(lv)
-		var open: bool = lv <= lvl
-		if first == -1 and open and not got:
+	var gotset := {}
+	for x in game.save.pass_got:
+		gotset[int(x)] = true
+	for lv in range(2, mini(lvl, game.PASS_MAX) + 1):
+		if not gotset.has(lv):
 			first = lv
-		var big: bool = r.has("item")
-		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(170 if big else 150, 316)
-		var bc: Color = GOLD if (open and not got) else (Color(1, 1, 1, 0.18) if not big else Color("a24cff"))
-		card.add_theme_stylebox_override("panel", sbox(Color(0.03, 0.06, 0.1, 0.92) if open else Color(0.02, 0.03, 0.05, 0.85), 20, bc, 3, 8))
-		pass_row.add_child(card)
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 8)
-		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		card.add_child(margin(vb, 10))
-		vb.add_child(mk_lbl("NÍVEL %d" % lv, 22, Color("f4c542") if open else Color(1, 1, 1, 0.45), 4))
-		var ic: Control
-		if r.has("item"):
-			var item: Dictionary = {}
-			for it in game.FELTS + game.CUES + game.RAILS:
-				if it.id == r.item:
-					item = it
-			ic = Control.new()
-			ic.custom_minimum_size = Vector2(130, 90)
-			ic.clip_contents = true
-			if item.has("shaft"):
-				_cue_preview(ic, item, Vector2(56, 52), 120.0, -30.0, 16.0, 0.6, fx_nodes)
-			else:
-				_mini_table(ic, item, 130.0)
-		elif r.has("spins"):
-			ic = Control.new()
-			ic.custom_minimum_size = Vector2(64, 64)
-			var icn: Control = ic
-			var sf := func():
-				var cc := [Color("2f7fd6"), Color("1fa85a"), Color("c94444"), Color("e3a928"), Color("8e44ad"), Color("16897f")]
-				for k in 6:
-					var pts := PackedVector2Array([Vector2(32, 32)])
-					for j in 7:
-						pts.append(Vector2(32, 32) + Vector2.from_angle(float(k) * TAU / 6.0 + float(j) * TAU / 36.0) * 28.0)
-					icn.draw_colored_polygon(pts, cc[k])
-				icn.draw_arc(Vector2(32, 32), 29, 0, TAU, 32, Color("f4c542"), 3.0)
-				icn.draw_circle(Vector2(32, 32), 7, Color("1b1e2b"))
-				icn.draw_colored_polygon(PackedVector2Array([Vector2(25, 0), Vector2(39, 0), Vector2(32, 12)]), Color("c0392b"))
-			ic.draw.connect(sf)
-		elif r.has("grana"):
-			ic = grana_icon(64)
-		else:
-			ic = coin_icon(64)
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		if not open:
-			ic.modulate = Color(1, 1, 1, 0.35)
-		vb.add_child(ic)
-		var lb := mk_lbl(r.txt, 17, Color.WHITE if open else Color(1, 1, 1, 0.5), 3)
-		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lb.custom_minimum_size = Vector2(130, 48)
-		vb.add_child(lb)
-		var b: Button
-		if got:
-			b = mk_btn("✓ PEGO", 130, 50, Color(0.12, 0.3, 0.2), 20)
-			b.disabled = true
-		elif open:
-			b = mk_btn("PEGAR", 130, 50, GREEN, 22)
-			b.pressed.connect(_pass_claim.bind(lv))
-		else:
-			b = mk_btn("BLOQUEADO", 130, 50, GRAY, 16)
-			b.disabled = true
-		vb.add_child(b)
+			break
 	var target := first if first != -1 else mini(lvl, game.PASS_MAX)
-	get_tree().create_timer(0.05).timeout.connect(func(): pass_scroll.scroll_horizontal = maxi(0, (target - 2) * 162 - 320))
+	_pass_build(lvl, target)
+
+
+# monta/atualiza os cartões aos poucos (no máximo ~4 ms por quadro), começando pelos que aparecem
+func _pass_build(lvl: int, target: int = -1, budget: int = 4000) -> void:
+	if target >= 0:
+		get_tree().create_timer(0.05).timeout.connect(func(): pass_scroll.scroll_horizontal = maxi(0, (target - 2) * 162 - 320))
+	if _pass_building:
+		_pass_dirty = true
+		return
+	_pass_building = true
+	_pass_dirty = false
+	var t0 := Time.get_ticks_usec()
+	var gotset := {}
+	for x in game.save.pass_got:
+		gotset[int(x)] = true
+	for lv in range(2, game.PASS_MAX + 1):
+		var stt := "g" if gotset.has(lv) else ("o" if lv <= lvl else "c")
+		if _pass_state.get(lv, "") == stt and is_instance_valid(_pass_cards.get(lv)):
+			continue
+		var old: Control = _pass_cards.get(lv)
+		var card := _pass_card(lv, lvl)
+		if old != null and is_instance_valid(old):
+			var idx := old.get_index()
+			pass_row.add_child(card)
+			pass_row.move_child(card, idx)
+			old.queue_free()
+		else:
+			pass_row.add_child(card)
+		_pass_cards[lv] = card
+		_pass_state[lv] = stt
+		if Time.get_ticks_usec() - t0 > (4000 if cur == "passe" else budget):
+			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
+	_pass_building = false
+	# se algo mudou enquanto montava (pegou prêmio, subiu de nível), confere de novo
+	if _pass_dirty or lvl != game.player_level():
+		_pass_build(game.player_level())
+
+
+# deixa o passe pronto em segundo plano (menu parado), para abrir na hora depois
+func pass_prebuild() -> void:
+	if pass_row != null and _pass_cards.is_empty():
+		_pass_build(game.player_level(), -1, 2500)
 
 
 func _pass_claim(lv: int) -> void:
@@ -4259,9 +4314,20 @@ func _cue_preview(pv: Control, it: Dictionary, center: Vector2, clen: float, ang
 	store.append(fxa)
 
 
+var _month_key := ""
+
+
 func _month_refresh() -> void:
 	if month_box == null:
 		return
+	# só remonta o painel de ofertas quando algo que aparece nele mudou (antes remontava toda vez que
+	# voltava ao menu e ao abrir OFERTAS — isso dava a engasgada)
+	var sv: Dictionary = game.save
+	var key := "%s|%d|%s|%d|%d|%d|%s|%d|%s" % [str(game.month_cue().id), (sv.owned as Array).size(), str(sv.cue), int(sv.coins), int(sv.get("grana", 0)),
+		game.month_days_left(), str(game.event_active()), game.event_days_left() if game.event_active() else 0, str(sv.get("ev_kit", ""))]
+	if key == _month_key and month_box.get_child_count() > 0:
+		return
+	_month_key = key
 	_event_refresh()
 	month_fx.clear()
 	for c in month_box.get_children():
@@ -4629,7 +4695,7 @@ var _shop_cur_sig := ""
 
 func _shop_sig() -> String:
 	var sv: Dictionary = game.save
-	return "%d|%d|%d|%s|%s|%s|%s|%s" % [int(sv.coins), int(sv.get("grana", 0)), (sv.owned as Array).size(), str(sv.cue), str(sv.felt), str(sv.get("deck", "")), str(sv.get("wfx", "")), str(sv.get("rail", ""))]
+	return "%d|%d|%d|%s|%s|%s|%s|%s|%d" % [int(sv.coins), int(sv.get("grana", 0)), (sv.owned as Array).size(), str(sv.cue), str(sv.felt), str(sv.get("deck", "")), str(sv.get("wfx", "")), str(sv.get("rail", "")), game.dup_total()]
 
 
 func _shop_stash() -> void:
@@ -4711,12 +4777,12 @@ func _shop_refresh() -> void:
 		shop_row.add_child(el)
 		_shop_cur_done = true
 		return
-	var built := 0
+	var t0 := Time.get_ticks_usec()
 	for it in items:
-		# monta os cartões aos poucos (os primeiros na hora, o resto alguns por quadro) para não engasgar
-		built += 1
-		if built > 5 and built % 2 == 0:
+		# monta os cartões aos poucos: no máximo ~4 ms por quadro (celular fraco monta 1 por quadro)
+		if Time.get_ticks_usec() - t0 > 4000:
 			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
 			if tok != _shop_tok or not is_instance_valid(shop_row):
 				return
 		var is_cue: bool = it.has("shaft")
@@ -4752,6 +4818,18 @@ func _shop_refresh() -> void:
 		else:
 			_rail_preview(pv, game.rail_for(str(it.get("rail", ""))), it)
 		vb.add_child(pv)
+		if shop_tab == "inv":
+			var cnt: int = game.item_count(str(it.id))
+			if cnt > 1:
+				# item repetido: selo "2x" (as cópias extras dá para trocar com outros jogadores)
+				var ct := Control.new()
+				ct.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				ct.position = Vector2(126, 4)
+				ct.size = Vector2(54, 30)
+				ct.draw.connect(func():
+					ct.draw_style_box(sbox(Color("e3a928"), 15, Color(1, 1, 1, 0.85), 2, 0), Rect2(0, 0, 54, 30))
+					ct.draw_string(ThemeDB.fallback_font, Vector2(0, 22), "%dx" % cnt, HORIZONTAL_ALIGNMENT_CENTER, 54, 19, Color("3a2402")))
+				pv.add_child(ct)
 		vb.add_child(mk_lbl(it.name, 24, Color.WHITE, 4))
 		if is_cue:
 			vb.add_child(_stat_row("Mira", float(it.aim)))
@@ -6496,14 +6574,25 @@ func _build_missoes() -> void:
 	v.add_child(back)
 
 
+var _mis_key := ""
+
+
 func _missoes_refresh() -> void:
-	for c in mis_box.get_children():
-		c.queue_free()
 	var t := Time.get_time_dict_from_system()
 	var left_h := 23 - int(t.hour)
 	var left_m := 59 - int(t.minute)
 	mis_head.text = "Novas missões em %dh %02dmin  •  Dias seguidos jogando: %d" % [left_h, left_m, int(game.save.get("daily_streak", 0))]
-	for m in game.missions():
+	# lista igual à última vez: não remonta (abrir MISSÕES fica na hora)
+	var ms: Array = game.missions()
+	var key := ""
+	for m in ms:
+		key += "%s:%d:%s;" % [str(m.get("id", m.txt)), int(m.prog), str(m.claimed)]
+	if key == _mis_key and mis_box.get_child_count() > 0:
+		return
+	_mis_key = key
+	for c in mis_box.get_children():
+		c.queue_free()
+	for m in ms:
 		var row := PanelContainer.new()
 		var done: bool = int(m.prog) >= int(m.n)
 		var claimed: bool = bool(m.claimed)

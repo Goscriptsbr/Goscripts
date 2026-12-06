@@ -30,7 +30,19 @@ func setup(g: Node) -> void:
 
 
 # ---------------------------------------------------------------- itens
+var _info_cache := {}
+
+
+# procura o item uma vez só e guarda (a lista de troca chamava isso milhares de vezes e engasgava)
 func info(id: String) -> Dictionary:
+	if _info_cache.has(id):
+		return _info_cache[id]
+	var r := _info_find(id)
+	_info_cache[id] = r
+	return r
+
+
+func _info_find(id: String) -> Dictionary:
 	for f in game.FELTS:
 		if str(f.id) == id:
 			return {"cat": "MESA", "k": "felt", "d": f}
@@ -72,11 +84,16 @@ func offer_value(items: Array, coins: int) -> int:
 
 func tradable() -> Array:
 	var out: Array = []
+	var val := {}
 	for id in game.save.owned:
 		var s := str(id)
-		if value(s) > 0 and not out.has(s):
+		if val.has(s):
+			continue
+		var v := value(s)
+		if v > 0:
+			val[s] = v
 			out.append(s)
-	out.sort_custom(func(a, b): return value(a) > value(b))
+	out.sort_custom(func(a, b): return int(val[a]) > int(val[b]))
 	return out
 
 
@@ -237,7 +254,7 @@ func on_msg(m: Dictionary) -> void:
 				_refresh()
 			if not _sent_has:
 				_sent_has = true
-				game.net.world_send({"t": "trade_has", "id": tid, "owned": game.save.owned})
+				game.net.world_send({"t": "trade_has", "id": tid, "owned": game.save.owned, "dup": true})
 		"trade_end":
 			var why := str(m.get("why", ""))
 			close()
@@ -250,23 +267,12 @@ func on_msg(m: Dictionary) -> void:
 func _done(m: Dictionary) -> void:
 	var give: Array = m.get("give", [])
 	var got: Array = m.get("get", [])
+	# dar: tira 1 cópia (se tinha repetido, continua com o item); receber: se já tinha, vira repetido
 	for it in give:
-		game.save.owned.erase(str(it))
+		game.remove_item(str(it))
 	for it in got:
-		if not game.save.owned.has(str(it)):
-			game.save.owned.append(str(it))
-	# se deu o item que estava usando, volta para o padrão
+		game.add_item(str(it))
 	var owned: Array = game.save.owned
-	if give.has(str(game.save.felt)):
-		game.save.felt = DEFAULTS.felt
-	if give.has(str(game.save.get("rail", ""))):
-		game.save["rail"] = DEFAULTS.rail
-	if give.has(str(game.save.cue)):
-		game.save.cue = DEFAULTS.cue
-	if give.has("dk_" + str(game.save.get("deck", ""))):
-		game.save.deck = DEFAULTS.deck
-	if give.has(str(game.save.get("wfx", ""))):
-		game.save["wfx"] = DEFAULTS.wfx
 	if not owned.has("verde"):
 		owned.append("verde")
 	if not owned.has("classico"):
@@ -1109,7 +1115,7 @@ func _confirm() -> void:
 	var msg := "Você DÁ: %s\nVocê RECEBE: %s\n\nA troca NÃO pode ser desfeita." % [", ".join(gv) if not gv.is_empty() else "nada", ", ".join(names) if not names.is_empty() else "nada"]
 	_ask("CONFIRMAR TROCA?", msg, "CONFIRMAR", func():
 		game.net.send_eco()
-		game.net.world_send({"t": "trade_confirm", "id": tid, "tok": game.my_tok(), "owned": game.save.owned}))
+		game.net.world_send({"t": "trade_confirm", "id": tid, "tok": game.my_tok(), "owned": game.save.owned, "dup": true}))
 
 
 # pergunta por cima da tela de troca
@@ -1217,6 +1223,18 @@ func _open_picker() -> void:
 	_pick_show(_pick_cat if _count_cat(_pick_cat) > 0 else "")
 
 
+# selo "2x" no canto do cartão (item repetido)
+func _count_tag(n: int, w: float) -> Control:
+	var t := Control.new()
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.position = Vector2(w - 60, 26)
+	t.size = Vector2(50, 28)
+	t.draw.connect(func():
+		t.draw_style_box(ui.sbox(Color("e3a928"), 14, Color(1, 1, 1, 0.8), 2, 0), Rect2(0, 0, 50, 28))
+		t.draw_string(ThemeDB.fallback_font, Vector2(0, 21), "%dx" % n, HORIZONTAL_ALIGNMENT_CENTER, 50, 18, Color("3a2402")))
+	return t
+
+
 func _count_cat(k: String) -> int:
 	var n := 0
 	for id in tradable():
@@ -1240,20 +1258,37 @@ func _pick_show(k: String) -> void:
 	var tok := _pick_tok
 	var has: Array = st.get("theirHas", [])
 	var n := 0
+	var t0 := Time.get_ticks_usec()
 	for id in tradable():
 		if my_items.has(id):
 			continue
 		if k != "" and str(info(id).get("k", "")) != k:
 			continue
 		n += 1
-		# monta aos poucos: os primeiros na hora e o resto alguns por quadro (não engasga com muitos itens)
-		if n > 6 and n % 3 == 0:
+		# monta aos poucos: no máximo ~4 ms por quadro (não engasga com muitos itens)
+		if Time.get_ticks_usec() - t0 > 4000:
 			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
 			if tok != _pick_tok or _pick_row == null or not is_instance_valid(_pick_row):
 				return
 		var sid := str(id)
 		var card := _item_card(sid, false, 228.0, 330.0)
-		if has.has(sid):
+		var cnt: int = game.item_count(sid)
+		# camada por cima do cartão (o cartão é um contêiner: o que vai solto precisa desta camada)
+		var ov := Control.new()
+		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(ov)
+		if cnt > 1:
+			ov.add_child(_count_tag(cnt, 228.0))
+		if has.has(sid) and bool(st.get("theirDup", false)):
+			# o outro já tem: dá para mandar mesmo assim (para ele vira repetido)
+			var tg2: Label = ui.mk_lbl("%s JÁ TEM • VIRA REPETIDO" % with_name.to_upper(), 13, Color("ffcf6a"), 4)
+			tg2.position = Vector2(0, 300)
+			tg2.size = Vector2(228, 24)
+			tg2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tg2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ov.add_child(tg2)
+		if has.has(sid) and not bool(st.get("theirDup", false)):
 			var dim := ColorRect.new()
 			dim.color = Color(0, 0, 0, 0.6)
 			dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

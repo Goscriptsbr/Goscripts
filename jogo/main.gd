@@ -1584,11 +1584,66 @@ func event_items() -> Array:
 	return out
 
 
+# ---------------------------------------------------------------- itens repetidos
+# save.owned continua sendo a lista do que a pessoa TEM (1 de cada); as cópias extras ficam em
+# save.dup = {id: quantas a mais}. Ex.: owned tem "dragao" e dup.dragao = 1 -> inventário mostra 2x.
+func item_count(id: String) -> int:
+	if not save.owned.has(id):
+		return 0
+	return 1 + int((save.get("dup", {}) as Dictionary).get(id, 0))
+
+
+# dá um item: se já tinha, vira repetido. Devolve true se era novo.
+func add_item(id: String) -> bool:
+	if not save.owned.has(id):
+		save.owned.append(id)
+		return true
+	if not save.has("dup") or typeof(save.dup) != TYPE_DICTIONARY:
+		save["dup"] = {}
+	save.dup[id] = int(save.dup.get(id, 0)) + 1
+	return false
+
+
+# tira 1 cópia (troca). Se era a última, sai do inventário e, se estava em uso, volta para o padrão.
+func remove_item(id: String) -> void:
+	var d: Dictionary = save.get("dup", {})
+	if int(d.get(id, 0)) > 0:
+		d[id] = int(d[id]) - 1
+		if int(d[id]) <= 0:
+			d.erase(id)
+		save["dup"] = d
+		return
+	save.owned.erase(id)
+	if str(save.felt) == id:
+		save.felt = "verde"
+	if str(save.get("rail", "")) == id:
+		save["rail"] = "rb_padrao"
+	if str(save.cue) == id:
+		save.cue = "classico"
+	if "dk_" + str(save.get("deck", "")) == id:
+		save.deck = "classico"
+	if str(save.get("wfx", "")) == id:
+		save["wfx"] = "wf_confete"
+
+
+func dup_total() -> int:
+	var n := 0
+	for v in (save.get("dup", {}) as Dictionary).values():
+		n += int(v)
+	return n
+
+
+var _idef := {}
+
+
+# índice id -> item (antes juntava todas as listas e procurava um por um a cada chamada)
 func item_def(id: String) -> Dictionary:
-	for it in CUES + MONTHLY + ELITE + FELTS + RAILS + DECKS + WFX:
-		if str(it.id) == id:
-			return it
-	return {}
+	var it: Dictionary = _idef.get(id, {})
+	if not it.is_empty():
+		return it
+	for x in CUES + MONTHLY + ELITE + FELTS + RAILS + DECKS + WFX:
+		_idef[str(x.id)] = x
+	return _idef.get(id, {})
 
 
 func event_item_grana(it: Dictionary) -> int:
@@ -5826,6 +5881,10 @@ func _daily_after_splash() -> void:
 		return
 	check_daily()
 	get_tree().create_timer(1.0).timeout.connect(_league_after)
+	# passe montado em segundo plano (menu parado): abrir o passe depois é na hora
+	get_tree().create_timer(3.0).timeout.connect(func():
+		if ui != null and st == St.MENU:
+			ui.pass_prebuild())
 
 
 func _league_after() -> void:

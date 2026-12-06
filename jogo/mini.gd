@@ -803,7 +803,7 @@ func _build_caixas() -> void:
 	tt.draw.connect(func():
 		tt.draw_string_outline(_f(), Vector2(0, 42), "PACOTES", HORIZONTAL_ALIGNMENT_CENTER, 900, 44, 8, Color("3a2402"))
 		tt.draw_string(_f(), Vector2(0, 42), "PACOTES", HORIZONTAL_ALIGNMENT_CENTER, 900, 44, Color("f7c33a"))
-		tt.draw_string(_f(), Vector2(0, 64), "Abra e resgate na hora  •  itens que você ainda não tem  •  Pacote Comum grátis todo dia", HORIZONTAL_ALIGNMENT_CENTER, 900, 15, Color(1, 1, 1, 0.6)))
+		tt.draw_string(_f(), Vector2(0, 64), "Abra e resgate na hora  •  item repetido dá para trocar  •  Pacote Comum grátis todo dia", HORIZONTAL_ALIGNMENT_CENTER, 900, 15, Color(1, 1, 1, 0.6)))
 	v.add_child(tt)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
@@ -874,8 +874,9 @@ func caixas_refresh() -> void:
 		card.queue_redraw()
 
 
-# itens que podem sair (só os vendidos na loja, que a pessoa ainda não tem)
-func _pool(lo: int, hi: int) -> Array:
+# itens que podem sair (só os vendidos na loja). Nos pacotes saem também os que a pessoa já tem
+# (vira repetido, dá para trocar com outros jogadores): por isso é mais difícil completar a coleção.
+func _pool(lo: int, hi: int, with_owned: bool = false) -> Array:
 	var out: Array = []
 	for lst in [game.CUES, game.FELTS, game.RAILS, game.WFX, game.DECKS, game.ELITE]:
 		for it in lst:
@@ -886,7 +887,7 @@ func _pool(lo: int, hi: int) -> Array:
 			for k in ["pass", "event", "season", "gift_only", "month_only", "promo"]:
 				if it.has(k):
 					skip = true
-			if skip or game.save.owned.has(str(it.id)):
+			if skip or (not with_owned and game.save.owned.has(str(it.id))):
 				continue
 			out.append(it)
 	return out
@@ -895,7 +896,7 @@ func _pool(lo: int, hi: int) -> Array:
 # sorteia um item da faixa sem repetir (os mais caros com chance menor, mais ainda no Comum)
 func _pick_item(lo: int, hi: int, taken: Array, bias: float) -> Dictionary:
 	var pool: Array = []
-	for it in _pool(lo, hi):
+	for it in _pool(lo, hi, true):
 		if not taken.has(str(it.id)):
 			pool.append(it)
 	if pool.is_empty():
@@ -970,7 +971,8 @@ func _box_open(b: Dictionary) -> void:
 	var tg := 0
 	for pz in prizes:
 		if pz.has("item"):
-			game.save.owned.append(str(pz.item))
+			if not game.add_item(str(pz.item)):
+				pz["dup"] = game.item_count(str(pz.item))
 		elif pz.has("grana"):
 			tg += int(pz.grana)
 		else:
@@ -1114,7 +1116,7 @@ func _show_prizes(b: Dictionary, prizes: Array) -> void:
 				kind = "EFEITO DE VITÓRIA"
 			elif str(it.get("id", "")).begins_with("rb_"):
 				kind = "BORDA"
-			sub = "NOVO  •  " + kind
+			sub = ("REPETIDO  •  agora %dx" % int(pz.dup)) if pz.has("dup") else ("NOVO  •  " + kind)
 		elif pz.has("grana"):
 			txt = "+%d GRANA" % int(pz.grana)
 			sub = "grana"

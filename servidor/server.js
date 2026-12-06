@@ -379,6 +379,7 @@ function tradeSend(t, extra) {
     sendJ(cl, Object.assign({ t: "trade", id: t.id, with: ot, withName: (clients.get(ot) || {}).name || (players.get(ot) || {}).name || ot,
       mine: t.offer[sd], theirs: t.offer[sd === "a" ? "b" : "a"], ready: t.ready[sd], theirReady: t.ready[sd === "a" ? "b" : "a"],
       conf: t.conf[sd], theirConf: t.conf[sd === "a" ? "b" : "a"], stage: t.stage, theirHas: t.has[sd === "a" ? "b" : "a"] || [],
+      theirDup: !!(t.dupv && t.dupv[sd === "a" ? "b" : "a"]),
       withAv: ((players.get(ot) || {}).prof || {}).av || "b8", withFr: ((players.get(ot) || {}).prof || {}).fr || "simples" }, extra || {}));
   }
 }
@@ -462,7 +463,8 @@ async function tradeExec(t) {
     // itens: cada um precisa ter o que oferece (conferido pela lista que o próprio celular mandou ao confirmar)
     for (const [sd, owned] of [["a", t.owned.a], ["b", t.owned.b]]) {
       for (const it of t.offer[sd].items) if (!owned.includes(it)) return tradeEnd(t, "Um dos itens não está mais disponível.");
-      for (const it of t.offer[sd === "a" ? "b" : "a"].items) if (owned.includes(it)) return tradeEnd(t, "Um dos jogadores já tem um dos itens.");
+      // receber item que já tem: vira repetido (só para quem está na versão com itens repetidos)
+      if (!(t.dupc && t.dupc[sd])) for (const it of t.offer[sd === "a" ? "b" : "a"].items) if (owned.includes(it)) return tradeEnd(t, "Um dos jogadores já tem um dos itens (atualize o jogo para receber itens repetidos).");
     }
     const unfair = tradeFair(t);
     if (unfair) return tradeEnd(t, unfair);
@@ -558,10 +560,14 @@ function tradeMsg(c, m) {
       t.conf[sd] = true;
       t.tok[sd] = m.tok;
       t.owned[sd] = Array.isArray(m.owned) ? m.owned.map(String) : [];
+      t.dupc = t.dupc || {};
+      t.dupc[sd] = m.dup === true;
       if (t.conf[os]) tradeExec(t); else tradeSend(t);
       break;
     case "trade_has":
       t.has[sd] = Array.isArray(m.owned) ? m.owned.map((x) => String(x).slice(0, 24)).filter((x) => ITEM_VAL[x] > 0).slice(0, 300) : [];
+      t.dupv = t.dupv || {};
+      t.dupv[sd] = m.dup === true;
       tradeSend(t);
       break;
     case "trade_cancel":
