@@ -1,0 +1,15 @@
+--- adb starting (pid 3084) ---
+12-11 14:22:47.773  3084  3084 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41
+12-11 14:22:47.773  3084  3084 I adb     : main.cpp:65 Version 37.0.3-16887417
+12-11 14:22:47.773  3084  3084 I adb     : main.cpp:65 Installed as /usr/local/lib/android/sdk/platform-tools/adb
+12-11 14:22:47.773  3084  3084 I adb     : main.cpp:65 Running on Linux 7.0.0-1020-azure (x86_64)
+12-11 14:22:47.773  3084  3084 I adb     : main.cpp:65 
+12-11 14:22:48.799  3084  3084 I adb     : adb.cpp:1288 adb server killed by remote request
+12-11 14:22:48.803  3084  3084 I adb     : blame_kill.cpp:283 kill-server process callchain
+12-11 14:22:48.803  3084  3084 I adb     : blame_kill.cpp:297 pid:3092 cmdline:/usr/local/lib/android/sdk/platform-tools/adb kill-server
+12-11 14:22:48.803  3084  3084 I adb     : blame_kill.cpp:297 pid:3042 cmdline:godot --headless --path . --import
+12-11 14:22:48.803  3084  3084 I adb     : blame_kill.cpp:297 pid:3041 cmdline:timeout 600 godot --headless --path . --import
+12-11 14:22:48.803  3084  3084 I adb     : blame_kill.cpp:297 pid:3040 cmdline:/usr/bin/bash -e /home/runner/work/_temp/25c4f994-1aa1-4dc1-ad5e-969eec461ea5.sh
+12-11 14:22:48.803  3084  3084 I adb     : blame_kill.cpp:297 pid:2230 cmdline:/home/runner/actions-runner/cached/2.338.2/bin/Runner.Worker spawnclient 142 145
+12-11 14:22:48.803  3084  3084 I adb     : blame_kill.cpp:297 pid:2212 cmdline:/home/runner/actions-runner/cached/2.338.2/bin/Runner.Listener run
+12-11 14:22:48.803  3084  3084 I adb     : blame_kill.cpp:297 pid:2154 cmdline:/opt/hca/hosted-compute-agent
