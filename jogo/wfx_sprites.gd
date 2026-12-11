@@ -199,6 +199,9 @@ class Layer:
 		mm.transform_format = MultiMesh.TRANSFORM_2D
 		mm.use_colors = true
 		mm.use_custom_data = true
+		# área fixa grande: sem isso o Godot às vezes calcula a área das figuras só com as primeiras
+		# partículas e depois "corta" as outras (a comemoração ficava invisível em alguns aparelhos)
+		mm.custom_aabb = AABB(Vector3(-20000, -20000, -1), Vector3(40000, 40000, 2))
 		mm.mesh = mesh
 		node = MultiMeshInstance2D.new()
 		node.multimesh = mm
