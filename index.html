@@ -670,6 +670,100 @@
             .marquee ul { flex-wrap: wrap; justify-content: center; row-gap: 0.6rem; }
         }
     </style>
+
+    <style>
+        /* --- Sinucou: espaço de download na Play Store --- */
+        #sinucou { position: relative; }
+        .snc-card {
+            position: relative; overflow: hidden;
+            display: grid; grid-template-columns: 1fr 1.15fr; gap: 3rem; align-items: center;
+            padding: 3.2rem; border-radius: 28px;
+            background:
+                radial-gradient(120% 90% at 100% 0%, rgba(34, 197, 94, 0.22), transparent 55%),
+                radial-gradient(90% 80% at 0% 100%, rgba(245, 197, 66, 0.16), transparent 60%),
+                linear-gradient(160deg, #0b2a1c 0%, #0a1a14 45%, #0b0f1c 100%);
+            border: 1px solid rgba(245, 197, 66, 0.28);
+            box-shadow: 0 30px 80px -30px rgba(34, 197, 94, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+        .snc-card::before {
+            content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.35;
+            background: radial-gradient(circle at 20% 30%, rgba(255,255,255,0.08) 0 1px, transparent 2px) 0 0 / 22px 22px;
+        }
+        .snc-left { position: relative; z-index: 1; }
+        .snc-brand { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.2rem; }
+        .snc-icon {
+            width: 84px; height: 84px; border-radius: 22px; flex: none;
+            box-shadow: 0 12px 30px -8px rgba(0,0,0,0.7), 0 0 0 2px rgba(245,197,66,0.55);
+        }
+        .snc-tag {
+            display: inline-flex; align-items: center; gap: .45rem; padding: .35rem .8rem; border-radius: 999px;
+            font: 600 .78rem/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+            color: #f5c542; background: rgba(245,197,66,0.12); border: 1px solid rgba(245,197,66,0.35);
+        }
+        .snc-tag .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+        .snc-title { font-family: var(--font-display); font-size: clamp(2rem, 4vw, 3rem); line-height: 1.05; margin: .6rem 0 0; }
+        .snc-title span { display: block; font-size: .5em; color: #f5c542; letter-spacing: .02em; margin-top: .35rem; }
+        .snc-desc { color: #c9d3e6; font-size: 1.08rem; margin: 1.1rem 0 1.4rem; max-width: 34rem; }
+        .snc-chips { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: 2rem; }
+        .snc-chips li {
+            list-style: none; display: inline-flex; align-items: center; gap: .5rem; padding: .5rem .85rem; border-radius: 12px;
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); font-size: .92rem; color: #e6ecf7;
+        }
+        .snc-chips i { color: #22c55e; }
+        .snc-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.4rem; }
+        .snc-play {
+            display: inline-flex; align-items: center; gap: .9rem; padding: .85rem 1.5rem .85rem 1.2rem; border-radius: 16px;
+            background: #000; color: #fff; text-decoration: none; border: 1px solid rgba(255,255,255,0.35);
+            box-shadow: 0 14px 34px -10px rgba(34,197,94,0.75);
+            transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+        }
+        .snc-play:hover { transform: translateY(-3px); border-color: #fff; box-shadow: 0 18px 40px -10px rgba(34,197,94,0.95); }
+        .snc-play i { font-size: 2rem; background: linear-gradient(135deg, #00d7fe 0%, #00f076 40%, #ffd500 70%, #ff3a44 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .snc-play small { display: block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
+        .snc-play strong { display: block; font-family: var(--font-display); font-size: 1.35rem; line-height: 1.1; }
+        .snc-free { color: var(--muted); font-size: .92rem; }
+        .snc-free b { color: #22c55e; }
+        /* celular deitado com as telas do jogo passando */
+        .snc-right { position: relative; z-index: 1; perspective: 1400px; }
+        .snc-phone {
+            position: relative; aspect-ratio: 20 / 9.6; border-radius: 34px; padding: 14px;
+            background: linear-gradient(145deg, #2a2f3a, #0c0f16 60%, #1c212b);
+            box-shadow: 0 40px 80px -30px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.12), inset 0 0 0 2px rgba(255,255,255,0.05);
+            transform: rotateY(-10deg) rotateX(4deg);
+            animation: snc-float 7s ease-in-out infinite;
+        }
+        .snc-phone::after { /* câmera */
+            content: ""; position: absolute; left: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #11151d; box-shadow: 0 0 0 2px #232835;
+        }
+        .snc-screen { position: relative; width: 100%; height: 100%; border-radius: 22px; overflow: hidden; background: #0a1a12; }
+        .snc-screen img {
+            position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0;
+            animation: snc-fade 12s infinite;
+        }
+        .snc-screen img:nth-child(2) { animation-delay: 4s; }
+        .snc-screen img:nth-child(3) { animation-delay: 8s; }
+        .snc-screen::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,0.12), transparent 35%); pointer-events: none; }
+        .snc-glow { position: absolute; inset: 12% 8% -8% 8%; background: radial-gradient(closest-side, rgba(34,197,94,0.45), transparent); filter: blur(30px); z-index: -1; }
+        .snc-labels { display: flex; justify-content: center; gap: .5rem; margin-top: 1.4rem; }
+        .snc-labels span { font: 500 .78rem var(--font-mono); color: var(--muted); padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--line-strong); }
+        .snc-labels span { animation: snc-lab 12s infinite; }
+        .snc-labels span:nth-child(2) { animation-delay: 4s; }
+        .snc-labels span:nth-child(3) { animation-delay: 8s; }
+        @keyframes snc-lab { 0%, 36% { color: #f5c542; border-color: rgba(245,197,66,0.6); background: rgba(245,197,66,0.1); } 38%, 100% { color: var(--muted); border-color: var(--line-strong); background: transparent; } }
+        @keyframes snc-fade { 0% { opacity: 0; } 4% { opacity: 1; } 33% { opacity: 1; } 37% { opacity: 0; } 100% { opacity: 0; } }
+        @keyframes snc-float { 0%, 100% { transform: rotateY(-10deg) rotateX(4deg) translateY(0); } 50% { transform: rotateY(-6deg) rotateX(2deg) translateY(-10px); } }
+        @media (max-width: 960px) {
+            .snc-card { grid-template-columns: 1fr; padding: 2.2rem 1.4rem; gap: 2.2rem; }
+            .snc-right { order: -1; }
+            .snc-phone { transform: none; animation: none; border-radius: 24px; padding: 9px; }
+            .snc-screen { border-radius: 16px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .snc-phone { animation: none; }
+            .snc-screen img { animation: none; }
+            .snc-screen img:first-child { opacity: 1; }
+        }
+    </style>
 </head>
 <body>
 
@@ -686,6 +780,7 @@
             <ul class="nav-links" id="nav-links">
                 <li><a href="#home">Início</a></li>
                 <li><a href="#services">Serviços</a></li>
+                <li><a href="#sinucou">Sinucou</a></li>
                 <li><a href="#portfolio">Portfólio</a></li>
                 <li><a href="#contact">Contato</a></li>
                 <li><a href="#contact" class="btn btn-primary">Solicitar orçamento</a></li>
@@ -782,6 +877,47 @@
                         <h3>SEO Otimizado</h3>
                         <p>Estrutura de código leve e moderna para que o Google encontre sua empresa rapidamente.</p>
                     </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sinucou: nosso jogo na Play Store -->
+        <section id="sinucou">
+            <div class="container">
+                <div class="snc-card reveal">
+                    <div class="snc-left">
+                        <div class="snc-brand">
+                            <img class="snc-icon" src="sinucou/img/icone.png" alt="Ícone do Sinucou" width="84" height="84" loading="lazy">
+                            <span class="snc-tag"><span class="dot"></span> Já na Play Store</span>
+                        </div>
+                        <h2 class="snc-title">Sinucou<span>Sinuca e Truco · um jogo GoScripts</span></h2>
+                        <p class="snc-desc">Sinuca de 8 bolas e Truco Paulista no mesmo app. Jogue online com amigos e com jogadores de todo o Brasil, suba no ranking da temporada e desbloqueie tacos e mesas exclusivos.</p>
+                        <ul class="snc-chips">
+                            <li><i class="fas fa-globe-americas"></i> Online com amigos</li>
+                            <li><i class="fas fa-circle"></i> Sinuca 8 bolas</li>
+                            <li><i class="fas fa-layer-group"></i> Truco Paulista</li>
+                            <li><i class="fas fa-trophy"></i> Ranking e passe</li>
+                            <li><i class="fas fa-bolt"></i> Leve até em celular simples</li>
+                        </ul>
+                        <div class="snc-cta">
+                            <a class="snc-play" href="https://play.google.com/store/apps/details?id=br.com.goscripts.sinucou" target="_blank" rel="noopener" aria-label="Baixar o Sinucou no Google Play">
+                                <i class="fab fa-google-play"></i>
+                                <span><small>Baixe agora no</small><strong>Google Play</strong></span>
+                            </a>
+                            <span class="snc-free"><b>Grátis</b> para Android</span>
+                        </div>
+                    </div>
+                    <div class="snc-right">
+                        <div class="snc-glow" aria-hidden="true"></div>
+                        <div class="snc-phone">
+                            <div class="snc-screen">
+                                <img src="sinucou/img/shot-menu.jpg" alt="Menu do Sinucou" loading="lazy">
+                                <img src="sinucou/img/shot-sinuca.jpg" alt="Partida de sinuca no Sinucou" loading="lazy">
+                                <img src="sinucou/img/shot-truco.jpg" alt="Partida de truco no Sinucou" loading="lazy">
+                            </div>
+                        </div>
+                        <div class="snc-labels" aria-hidden="true"><span>menu</span><span>sinuca</span><span>truco</span></div>
+                    </div>
                 </div>
             </div>
         </section>
