@@ -286,6 +286,7 @@ func _resolve_round() -> void:
 	round_win = -1 if tie else best_seat
 	phase = "showround"
 	say("Rodada empatou (amarrou)!" if tie else "%s fez a rodada." % seat_name(best_seat))
+	msg_who = -1 if tie else best_seat
 	_refresh()
 	_later(2.2 if not sim else 0.0, _finish_round.bind(tie, best_seat))
 
@@ -546,9 +547,23 @@ func seat_name(seat: int) -> String:
 	return "IA %d" % (1 if seat == 1 else 2) if n == 4 else "IA GoScripts"
 
 
+# mensagem "fulano fez a rodada": no online cada celular tem que ver do seu ponto de vista
+# (antes o adversário recebia o texto do anfitrião: "Você fez a rodada." mesmo tendo perdido)
+var msg_who := -1
+
+
+func _msg_for(v: int) -> String:
+	if msg_t <= 0.0:
+		return ""
+	if msg_who >= 0 and msg_who < names.size():
+		return "%s fez a rodada." % ("Você" if msg_who == v else str(names[msg_who]))
+	return msg
+
+
 func say(s: String) -> void:
 	if s == "":
 		return
+	msg_who = -1
 	msg = s
 	msg_t = 3.2
 
@@ -883,7 +898,7 @@ func guest_snapshot(v: int = 1) -> Dictionary:
 	return {"n": n, "score": sc, "quedas": qd, "value": value, "vira": vira, "phase": phase, "turn": _rs(turn, v),
 		"results": res, "plays": pl, "last": lp, "hand": hands[v], "counts": counts, "partner": partner, "lr": _rt(last_raiser, v),
 		"asker": _rt(asker, v), "pending": pending, "onze": _rt(onze, v), "ferro": ferro, "winner": _rt(winner, v),
-		"msg": msg if msg_t > 0.0 else "", "bub": bl, "names": nm, "tl": tl, "ws": _rs(ws_view, v), "rw": _rs(round_win, v),
+		"msg": _msg_for(v), "bub": bl, "names": nm, "tl": tl, "ws": _rs(ws_view, v), "rw": _rs(round_win, v),
 		"qw": _rt(queda_win, v)}
 
 

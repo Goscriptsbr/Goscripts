@@ -150,6 +150,12 @@ static func draw_back(ci: CanvasItem, r: Rect2, st: Dictionary) -> void:
 	var d3 := d * 0.84
 	ci.draw_polyline(PackedVector2Array([cc + Vector2(0, -d3 * 1.3), cc + Vector2(d3, 0), cc + Vector2(0, d3 * 1.3), cc + Vector2(-d3, 0), cc + Vector2(0, -d3 * 1.3)]), Color(st.b_txt.r, st.b_txt.g, st.b_txt.b, 0.45), 1.0)
 	ci.draw_string(ThemeDB.fallback_font, cc + Vector2(-d, d * 0.3), "GS", HORIZONTAL_ALIGNMENT_CENTER, d * 2.0, int(d * 0.9), st.b_txt)
+	# brilho de cartão plastificado
+	var pts := _rr(r, float(rad))
+	var g := PackedVector2Array([r.position + Vector2(-r.size.x * 0.2, r.size.y * 0.42), r.position + Vector2(r.size.x * 0.75, -r.size.y * 0.05),
+		r.position + Vector2(r.size.x * 1.05, -r.size.y * 0.05), r.position + Vector2(-r.size.x * 0.2, r.size.y * 0.62)])
+	for poly in Geometry2D.intersect_polygons(g, pts):
+		ci.draw_colored_polygon(poly, Color(1, 1, 1, 0.08))
 
 
 # linha cortada dentro do retângulo (Liang–Barsky)
@@ -181,8 +187,44 @@ static func _index(ci: CanvasItem, r: Rect2, rk: int, s: int, col: Color) -> voi
 	var cw := r.size.x * 0.22
 	var fs := int(r.size.x * 0.19)
 	var x0 := r.position.x + r.size.x * 0.035
+	# contorno fininho da mesma cor deixa o número mais encorpado (parece impresso)
+	ci.draw_string_outline(f, Vector2(x0, r.position.y + fs * 1.0), RANKS[rk], HORIZONTAL_ALIGNMENT_CENTER, cw, fs, maxi(1, int(fs * 0.08)), col)
 	ci.draw_string(f, Vector2(x0, r.position.y + fs * 1.0), RANKS[rk], HORIZONTAL_ALIGNMENT_CENTER, cw, fs, col)
 	suit(ci, Vector2(x0 + cw / 2.0, r.position.y + fs * 1.47), r.size.x * 0.066, s, col)
+
+
+# contorno de retângulo arredondado (para pintar com degradê)
+static func _rr(r: Rect2, rad: float, seg: int = 5) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var cs := [[r.end.x - rad, r.position.y + rad, -PI / 2.0], [r.end.x - rad, r.end.y - rad, 0.0],
+		[r.position.x + rad, r.end.y - rad, PI / 2.0], [r.position.x + rad, r.position.y + rad, PI]]
+	for cc in cs:
+		for k in seg + 1:
+			var a: float = float(cc[2]) + PI / 2.0 * float(k) / float(seg)
+			pts.append(Vector2(float(cc[0]), float(cc[1])) + Vector2(cos(a), sin(a)) * rad)
+	return pts
+
+
+# papel da carta: degradê suave de cima para baixo, brilho de cartão plastificado na diagonal
+# e um friso claro por dentro da borda (fica com cara de carta de verdade). Desenhado uma vez só:
+# no truco cada carta só se redesenha quando muda.
+static func _paper(ci: CanvasItem, r: Rect2, rad: float, base: Color, light: bool) -> void:
+	var pts := _rr(r, rad)
+	var top := base.lightened(0.06) if light else base.lightened(0.1)
+	var bot := base.darkened(0.07) if light else base.darkened(0.12)
+	var cols := PackedColorArray()
+	for q in pts:
+		cols.append(top.lerp(bot, clampf((q.y - r.position.y) / r.size.y, 0.0, 1.0)))
+	ci.draw_polygon(pts, cols)
+	# brilho diagonal (faixa larga, bem fraquinha), recortado no formato da carta
+	var g := PackedVector2Array([r.position + Vector2(-r.size.x * 0.2, r.size.y * 0.42), r.position + Vector2(r.size.x * 0.75, -r.size.y * 0.05),
+		r.position + Vector2(r.size.x * 1.05, -r.size.y * 0.05), r.position + Vector2(-r.size.x * 0.2, r.size.y * 0.62)])
+	for poly in Geometry2D.intersect_polygons(g, pts):
+		ci.draw_colored_polygon(poly, Color(1, 1, 1, 0.13 if light else 0.06))
+	# friso: claro em cima, sombra embaixo (dá volume de cartão)
+	var inr := r.grow(-maxf(1.0, r.size.x * 0.018))
+	ci.draw_line(inr.position + Vector2(rad * 0.8, 0), Vector2(inr.end.x - rad * 0.8, inr.position.y), Color(1, 1, 1, 0.55 if light else 0.18), maxf(1.0, r.size.x * 0.012))
+	ci.draw_line(Vector2(inr.position.x + rad * 0.8, inr.end.y), inr.end - Vector2(rad * 0.8, 0), Color(0, 0, 0, 0.10), maxf(1.0, r.size.x * 0.012))
 
 
 static func draw_face(ci: CanvasItem, r: Rect2, c: Dictionary, st: Dictionary, manilha: bool, hl: bool) -> void:
@@ -194,7 +236,9 @@ static func draw_face(ci: CanvasItem, r: Rect2, c: Dictionary, st: Dictionary, m
 	if manilha:
 		# brilho dourado em volta da manilha
 		ci.draw_style_box(sbox(Color(0, 0, 0, 0), rad + 3, Color(0.957, 0.773, 0.259, 0.3), 3), r.grow(3.0))
-	ci.draw_style_box(sbox(st.face, rad, border, bw), r)
+	var face_c: Color = st.face
+	_paper(ci, r, float(rad), face_c, face_c.get_luminance() > 0.5)
+	ci.draw_style_box(sbox(Color(0, 0, 0, 0), rad, border, bw), r)
 	if st.has("face2"):
 		# brilho suave na metade de cima
 		ci.draw_style_box(sbox(Color(st.face2.r, st.face2.g, st.face2.b, 0.55), maxi(2, rad - 2)), Rect2(r.position + Vector2(3, 3), Vector2(r.size.x - 6, r.size.y * 0.45)))
@@ -222,11 +266,14 @@ static func draw_face(ci: CanvasItem, r: Rect2, c: Dictionary, st: Dictionary, m
 		var ar := Rect2(r.position.x + (r.size.x - aw) / 2.0, r.position.y + (r.size.y - ah) / 2.0, aw, ah)
 		ci.draw_texture_rect_region(tex, ar, src)
 		ci.draw_rect(ar, Color(frame.r, frame.g, frame.b, 0.9) if frame.a > 0.0 else Color(0, 0, 0, 0.35), false, maxf(1.0, r.size.x * 0.012))
+		# moldura dupla dourada fininha em volta do retrato
+		ci.draw_rect(ar.grow(maxf(1.5, r.size.x * 0.02)), Color(0.78, 0.6, 0.2, 0.55), false, maxf(1.0, r.size.x * 0.008))
 	elif rk == 7:
 		# Ás: naipe grande no meio (o de espadas com moldura, como o baralho de verdade)
 		var big := r.size.x * (0.26 if s == 1 else 0.21)
 		if s == 1:
 			ci.draw_arc(r.get_center(), r.size.x * 0.3, 0, TAU, 40, Color(col.r, col.g, col.b, 0.45), maxf(1.0, r.size.x * 0.012))
+		suit(ci, r.get_center() + Vector2(r.size.x * 0.012, r.size.x * 0.018), big, s, Color(0, 0, 0, 0.14))
 		suit(ci, r.get_center(), big, s, col)
 	else:
 		var PIPS := {0: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 1: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
@@ -234,9 +281,12 @@ static func draw_face(ci: CanvasItem, r: Rect2, c: Dictionary, st: Dictionary, m
 			8: [[0, -1], [0, 1]], 9: [[0, -1], [0, 0], [0, 1]]}
 		var area := Rect2(r.position.x + r.size.x * 0.37, r.position.y + r.size.y * 0.2, r.size.x * 0.26, r.size.y * 0.6)
 		var psz := r.size.x * 0.088
+		var sh := Vector2(r.size.x * 0.008, r.size.x * 0.012)
 		for pp in PIPS.get(rk, [[0, 0]]):
 			# os naipes da metade de baixo ficam de cabeça para baixo, como no baralho de verdade
-			suit(ci, area.get_center() + Vector2(float(pp[0]) * area.size.x * 0.5, float(pp[1]) * area.size.y * 0.5), psz, s, col, float(pp[1]) > 0.0)
+			var pc := area.get_center() + Vector2(float(pp[0]) * area.size.x * 0.5, float(pp[1]) * area.size.y * 0.5)
+			suit(ci, pc + sh, psz, s, Color(0, 0, 0, 0.12), float(pp[1]) > 0.0)
+			suit(ci, pc, psz, s, col, float(pp[1]) > 0.0)
 	if st.get("glow", false):
 		ci.draw_style_box(sbox(Color(0, 0, 0, 0), rad, Color(col.r, col.g, col.b, 0.35), 2), r.grow(2))
 	# cantos: em cima à esquerda e (de cabeça para baixo) embaixo à direita
