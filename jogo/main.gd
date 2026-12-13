@@ -227,10 +227,12 @@ var spin := Vector2.ZERO
 var spin_open := false  # painel grande de efeito aberto no meio da tela
 const SPIN_BR := 150.0
 var duel := false
-var turn_left := 20.0
+var turn_left := 30.0
 var banner_turn := -1
 var banner_ms := -10000
-const TURN_TIME := 20
+# tempo de cada jogada (segundos). No online quem manda é o anfitrião (vem no estado da partida);
+# anfitrião em versão antiga não manda nada e lá ainda eram 20 s.
+var turn_time := 30
 var tick_last := -1
 var eval_budget := 1
 var hard_cands: Array = []
@@ -1958,6 +1960,7 @@ func get_ball(n: int) -> Dictionary:
 
 
 func start_game(m: Mode, d: int = 1, names: Array = []) -> void:
+	turn_time = 30
 	mode = m
 	diff = d
 	# aposta: contra a IA desconta agora; no online já foi descontada quando a partida foi montada
@@ -2126,7 +2129,7 @@ func begin_turn() -> void:
 	if mode != Mode.TRAIN and bkey != banner_turn:
 		banner_turn = bkey
 		banner_ms = Time.get_ticks_msec()
-	turn_left = float(TURN_TIME)
+	turn_left = float(turn_time)
 	tick_last = -1
 	user_call = -1
 	hard_cands = []
@@ -2844,7 +2847,7 @@ func save_match() -> void:
 		bl.append([b.n, b.on, b.pos.x, b.pos.y])
 	var d := {"mode": int(mode), "diff": diff, "players": players, "turn": turn, "groups": groups, "hand": ball_in_hand,
 		"brk": break_shot, "cues": cue_ids, "balls": bl, "bet": bet_cur,
-		"rg": regra, "ch": [chance_team, chance_owner], "bv": bonus_visit}
+		"rg": regra, "ch": [chance_team, chance_owner], "bv": bonus_visit, "tt": turn_time}
 	var f := FileAccess.open(MATCH_FILE, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(d))
@@ -3262,7 +3265,7 @@ func net_snapshot() -> Dictionary:
 		arr.append([b.n, b.on, b.pos, b.drop, b.dpos])
 	return {"b": arr, "turn": turn, "g": groups, "h": ball_in_hand, "bs": break_shot, "msg": msg if msg_t > 0.0 else "", "mt": msg_t, "over": st == St.OVER, "w": winner,
 		"mem": tm_member, "lt": last_team, "cues": cue_ids, "sn": seat_names, "bots": bot_seats,
-		"rg": regra, "ch": [chance_team, chance_owner], "bv": bonus_visit}
+		"rg": regra, "ch": [chance_team, chance_owner], "bv": bonus_visit, "tt": turn_time}
 
 
 func net_checksum() -> float:
@@ -3280,6 +3283,7 @@ func net_send_state() -> void:
 
 func net_apply(s: Dictionary) -> void:
 	var pre := net_checksum()
+	turn_time = int(s.get("tt", 20))
 	# mesma ordem de bolas do anfitrião (a física depende da ordem)
 	var ordered: Array = []
 	for e in s.b:
@@ -4533,6 +4537,9 @@ func _process(delta: float) -> void:
 	# nos menus a mesa de fundo fica atrás de uma tela opaca: não calcula nem desenha nada dela
 	# (o que a pessoa não está vendo não gasta processador nem placa de vídeo)
 	var hw: bool = st == St.MENU and ui != null and ui.cur != "" and ui.opaque_screens.has(ui.cur)
+	# truco aberto: a mesa do truco cobre a tela toda, a de sinuca por trás não precisa existir
+	if ui != null and ui.truco_node != null and is_instance_valid(ui.truco_node) and st != St.AIM and st != St.ROLL:
+		hw = true
 	_world_hide(hw)
 	if hw:
 		perf_track(delta)
@@ -4575,8 +4582,14 @@ func _process(delta: float) -> void:
 		felt_fx.visible = felt_fx.modulate.a > 0.01
 		if felt_fx.visible and (st == St.MENU or _fx_frame % fx_div == 0):  # na partida, 30 quadros/s bastam (fica bem fraquinha)
 			felt_fx.queue_redraw()
-	# placar de cima: com as bolas rolando nada muda rápido ali, então 30 quadros/s (15 em celular fraco)
-	if st != St.ROLL or _fx_frame % fx_div == 0:
+	# placar de cima: com as bolas rolando nada muda rápido ali, então 30 quadros/s (15 em celular fraco).
+	# Mirando sem encostar na tela (só o relógio andando) também basta 30; tocando, volta para todo quadro.
+	var hud_every := 1
+	if st == St.ROLL:
+		hud_every = fx_div
+	elif st != St.STRIKE and touches.is_empty() and not spin_open and power <= 0.0:
+		hud_every = 2
+	if _fx_frame % hud_every == 0:
 		hud.queue_redraw()
 
 
@@ -6398,7 +6411,7 @@ func _draw_team_panel(i: int) -> void:
 		var pa: Array = _seat_av4(seat)
 		AVS.draw(hud, ac, 12, str(pa[0]), str(pa[1]), t)
 		if now and timer_active():
-			var fr := clampf(turn_left / float(TURN_TIME), 0.0, 1.0)
+			var fr := clampf(turn_left / float(turn_time), 0.0, 1.0)
 			var rc := Color("3ddc84") if fr > 0.5 else (Color("ffb020") if fr > 0.25 else Color("ff4040"))
 			hud.draw_arc(ac, 15, -PI / 2.0, -PI / 2.0 + TAU * fr, 28, rc, 3.0)
 		var nm := str(seat_names[seat]) if seat < seat_names.size() else "?"
@@ -6478,7 +6491,7 @@ func _draw_player_panel(i: int) -> void:
 		var av: Array = _side_av(i)
 		AVS.draw(hud, ac, 24, str(av[0]), str(av[1]), t)
 	if active and timer_active() and not net4:
-		var fr := clampf(turn_left / float(TURN_TIME), 0.0, 1.0)
+		var fr := clampf(turn_left / float(turn_time), 0.0, 1.0)
 		var tcol := Color("3ddc84") if fr > 0.5 else (Color("ffb020") if fr > 0.25 else Color("ff4040"))
 		hud.draw_arc(ac, 29, 0, TAU, 40, Color(0, 0, 0, 0.5), 4.0)
 		hud.draw_arc(ac, 29, -PI / 2.0, -PI / 2.0 + TAU * fr, 40, tcol, 4.0)

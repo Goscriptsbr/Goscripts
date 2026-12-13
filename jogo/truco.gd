@@ -578,6 +578,26 @@ func _later(sec: float, f: Callable) -> void:
 
 # ---------------------------------------------------------------- interface
 func _build_ui() -> void:
+	# cartas: cada uma é um nó que só se redesenha quando muda (antes todas as cartas eram desenhadas
+	# de novo a cada quadro — era a parte mais pesada do truco em celular fraco). Ordem dos nós = ordem
+	# na tela: monte, vira, adversários, rodada anterior, mesa, minha mão. Por cima vem a camada "over"
+	# (balões, avisos) e depois os botões e janelas.
+	cards_root = Control.new()
+	cards_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cards_root)
+	for slot in _slot_order():
+		var v := Control.new()
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.visible = false
+		v.set_meta("k", "")
+		v.draw.connect(_cv_draw.bind(v))
+		cards_root.add_child(v)
+		_cv[slot] = v
+	over = Control.new()
+	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	over.set_anchors_preset(Control.PRESET_FULL_RECT)
+	over.draw.connect(_draw_over)
+	add_child(over)
 	btn_truco = ui.mk_btn("TRUCO!", 190, 70, Color("c0392b"), 32)
 	btn_truco.pressed.connect(act_ask)
 	add_child(btn_truco)
@@ -998,8 +1018,8 @@ func seat_hand_pos(seat: int) -> Vector2:
 	return Vector2(size.x - 150.0 if seat == 1 else 150.0, size.y / 2.0 + 20.0)
 
 
-const TURN_T := 20.0
-var tl := 20.0
+const TURN_T := 30.0
+var tl := 30.0
 var wait_key := ""
 var ws_view := -1
 var mesa_tex: Texture2D
@@ -1032,7 +1052,7 @@ func _tick_timer(delta: float) -> void:
 	if sim or net_paused():
 		return
 	if tut:
-		tl = 20.0   # no tutorial o relógio não corre (dá tempo de ler)
+		tl = TURN_T   # no tutorial o relógio não corre (dá tempo de ler)
 		return
 	if netmode == "guest":
 		# o relógio desce aqui mesmo; o anfitrião só manda o valor quando a vez muda (e a cada 2 s)
@@ -1076,7 +1096,7 @@ func _timeout(ws: int) -> void:
 func _plate(r: Rect2, nm: String, tm: int, active: bool, frac: float) -> void:
 	var f: Font = ThemeDB.fallback_font
 	var tc := Color("6fd3ff") if tm == 0 else Color("ff8a8a")
-	draw_style_box(ui.sbox(Color(0.03, 0.05, 0.08, 0.88), int(r.size.y / 2.0), Color(0.96, 0.77, 0.26, 0.95) if active else Color(1, 1, 1, 0.22), 3 if active else 2, 8), r)
+	draw_style_box(sbc(Color(0.03, 0.05, 0.08, 0.88), int(r.size.y / 2.0), Color(0.96, 0.77, 0.26, 0.95) if active else Color(1, 1, 1, 0.22), 3 if active else 2, 8), r)
 	var ac := r.position + Vector2(r.size.y / 2.0, r.size.y / 2.0)
 	var rad := r.size.y / 2.0 - 6.0
 	draw_circle(ac, rad, tc.darkened(0.45))
@@ -1098,13 +1118,18 @@ func _draw() -> void:
 	var f: Font = ThemeDB.fallback_font
 	if vira.is_empty() or hands.size() < n:
 		draw_string(f, Vector2(0, h / 2.0), "Aguardando o anfitrião...", HORIZONTAL_ALIGNMENT_CENTER, w, 30, Color(1, 1, 1, 0.85))
+		_cards_end()
+		_win_tags.clear()
+		_amarrou = false
+		if over != null:
+			over.queue_redraw()
 		return
 	var frac := clampf(tl / TURN_T, 0.0, 1.0)
 	# placar
 	var sp := Rect2(18, 14, 300, 134)
-	draw_style_box(ui.sbox(Color(0.03, 0.05, 0.08, 0.9), 20, Color(0.96, 0.77, 0.26, 0.7), 2, 10), sp)
-	draw_style_box(ui.sbox(Color("1d4f8f"), 14), Rect2(28, 24, 84, 80))
-	draw_style_box(ui.sbox(Color("8a1c24"), 14), Rect2(120, 24, 84, 80))
+	draw_style_box(sbc(Color(0.03, 0.05, 0.08, 0.9), 20, Color(0.96, 0.77, 0.26, 0.7), 2, 10), sp)
+	draw_style_box(sbc(Color("1d4f8f"), 14), Rect2(28, 24, 84, 80))
+	draw_style_box(sbc(Color("8a1c24"), 14), Rect2(120, 24, 84, 80))
 	draw_string(f, Vector2(28, 46), "NÓS", HORIZONTAL_ALIGNMENT_CENTER, 84, 17, Color(1, 1, 1, 0.85))
 	draw_string(f, Vector2(28, 92), str(score[0]), HORIZONTAL_ALIGNMENT_CENTER, 84, 42, Color.WHITE)
 	draw_string(f, Vector2(120, 46), "ELES", HORIZONTAL_ALIGNMENT_CENTER, 84, 17, Color(1, 1, 1, 0.85))
@@ -1128,8 +1153,8 @@ func _draw() -> void:
 	var vr := Rect2(336, 14, 104, 150)
 	# monte meio escondido atrás da vira (não encosta na mão do parceiro em tela mais estreita)
 	for k in 3:
-		draw_card_on(self, Rect2(vr.position + Vector2(56 + k * 3, 6 - k * 2), vr.size), {}, false, false)
-	draw_card_on(self, vr, vira, true, false)
+		_card("m%d" % k, Rect2(vr.position + Vector2(56 + k * 3, 6 - k * 2), vr.size), {}, false, false)
+	_card("vira", vr, vira, true, false)
 	draw_string(f, Vector2(vr.position.x - 10, vr.end.y + 24), "VIRA  •  manilha: %s" % RANKS[manilha_rank()], HORIZONTAL_ALIGNMENT_LEFT, 300, 20, Color("f4c542"))
 	draw_string(f, Vector2(vr.position.x - 10, vr.end.y + 45), "Zap > Copas > Espada > Ouros", HORIZONTAL_ALIGNMENT_LEFT, 300, 15, Color(1, 1, 1, 0.65))
 	# outros jogadores
@@ -1140,7 +1165,7 @@ func _draw() -> void:
 		for i in cnt:
 			var off := (float(i) - (cnt - 1) / 2.0) * 30.0
 			var rr := Rect2(hp + (Vector2(-34, off - 48) if side else Vector2(off - 34, -48)), Vector2(68, 96))
-			draw_card_on(self, rr, {}, false, false)
+			_card("o%d_%d" % [seat, i], rr, {}, false, false)
 		var pr: Rect2
 		if side:
 			pr = Rect2(hp + Vector2(-90, -150), Vector2(180, 52))
@@ -1151,12 +1176,14 @@ func _draw() -> void:
 	_plate(Rect2(96, h - 128, 220, 60), names[0] if netmode != "" else str(game.my_name()), 0, ws_view == 0, frac if ws_view == 0 else -1.0)
 	# rodada anterior
 	if not last_plays.is_empty():
-		draw_style_box(ui.sbox(Color(0, 0, 0, 0.35), 12), Rect2(w - 306, 84, 290, 140))
+		draw_style_box(sbc(Color(0, 0, 0, 0.35), 12), Rect2(w - 306, 84, 290, 140))
 		draw_string(f, Vector2(w - 294, 105), "RODADA ANTERIOR", HORIZONTAL_ALIGNMENT_LEFT, 260, 14, Color(1, 1, 1, 0.6))
 		for k in last_plays.size():
 			var p: Dictionary = last_plays[k]
-			draw_card_on(self, Rect2(Vector2(w - 293 + k * 68, 115), Vector2(60, 84)), p.c, (not p.hid or ferro) and not p.c.is_empty(), false)
+			_card("l%d" % k, Rect2(Vector2(w - 293 + k * 68, 115), Vector2(60, 84)), p.c, (not p.hid or ferro) and not p.c.is_empty(), false)
 	# jogadas da rodada
+	_win_tags.clear()
+	var pk := 0
 	for p in plays:
 		var cp := seat_pos(p.seat)
 		var face: bool = p.show and not (p.hid and not ferro) and not p.c.is_empty()
@@ -1167,14 +1194,12 @@ func _draw() -> void:
 		if win:
 			var pul := 0.5 + 0.5 * sin(t * 6.0)
 			cr = cr.grow(6.0)
-			draw_style_box(ui.sbox(Color(1.0, 0.85, 0.2, 0.35 + 0.3 * pul), 18), cr.grow(10.0))
-		draw_card_on(self, cr, p.c, face, win)
+			draw_style_box(sbc(Color(1.0, 0.85, 0.2, 0.35 + 0.3 * pul), 18), cr.grow(10.0))
+		_card("p%d" % pk, cr, p.c, face, win)
+		pk += 1
 		if win:
-			draw_style_box(ui.sbox(Color("f4c542"), 10, Color("7a4a00"), 2), Rect2(cr.get_center().x - 52, cr.end.y - 6, 104, 28))
-			draw_string(f, Vector2(cr.get_center().x - 52, cr.end.y + 15), "GANHOU", HORIZONTAL_ALIGNMENT_CENTER, 104, 18, Color("3a2a00"))
-	if phase == "showround" and round_win == -1:
-		draw_style_box(ui.sbox(Color("bbbbbb"), 12, Color("333333"), 2), Rect2(w / 2.0 - 80, h / 2.0 - 30, 160, 40))
-		draw_string(f, Vector2(w / 2.0 - 80, h / 2.0 - 2), "AMARROU!", HORIZONTAL_ALIGNMENT_CENTER, 160, 24, Color("222222"))
+			_win_tags.append(cr)
+	_amarrou = phase == "showround" and round_win == -1
 	# minha mão
 	var mine: Array = hands[0] if not hands.is_empty() else []
 	var my_turn := phase == "play" and turn == 0
@@ -1182,15 +1207,36 @@ func _draw() -> void:
 		var r := card_rect_hand(i, mine.size())
 		if my_turn:
 			r.position.y -= 12.0 + 4.0 * sin(t * 4.0 + i)
-		draw_card_on(self, r, mine[i], not ferro, my_turn)
+		_card("h%d" % i, r, mine[i], not ferro, my_turn)
+	_cards_end()
+	if over != null:
+		over.queue_redraw()
+
+
+# por cima das cartas: "GANHOU", "AMARROU", sua vez, balões, pausa e mensagens
+func _draw_over() -> void:
+	var w := size.x
+	var h := size.y
+	var f: Font = ThemeDB.fallback_font
+	if vira.is_empty() or hands.size() < n:
+		return
+	var frac := clampf(tl / TURN_T, 0.0, 1.0)
+	var c := over
+	for cr in _win_tags:
+		c.draw_style_box(sbc(Color("f4c542"), 10, Color("7a4a00"), 2), Rect2(cr.get_center().x - 52, cr.end.y - 6, 104, 28))
+		c.draw_string(f, Vector2(cr.get_center().x - 52, cr.end.y + 15), "GANHOU", HORIZONTAL_ALIGNMENT_CENTER, 104, 18, Color("3a2a00"))
+	if _amarrou:
+		c.draw_style_box(sbc(Color("bbbbbb"), 12, Color("333333"), 2), Rect2(w / 2.0 - 80, h / 2.0 - 30, 160, 40))
+		c.draw_string(f, Vector2(w / 2.0 - 80, h / 2.0 - 2), "AMARROU!", HORIZONTAL_ALIGNMENT_CENTER, 160, 24, Color("222222"))
+	var my_turn := phase == "play" and turn == 0
 	if my_turn:
 		var tt := "SUA VEZ  •  %ds" % int(ceil(tl)) + ("   (vai ENCOBERTA)" if hidden_next else "")
 		if net_paused():
 			tt = "SUA VEZ  •  pausada"
 		var bw2 := 360.0
-		draw_style_box(ui.sbox(Color(0, 0, 0, 0.5), 14), Rect2(w / 2.0 - bw2 / 2.0, h - 262, bw2, 34))
-		draw_rect(Rect2(w / 2.0 - bw2 / 2.0 + 8, h - 234, (bw2 - 16) * frac, 4), Color("3ddc84") if frac > 0.5 else (Color("ffb020") if frac > 0.25 else Color("ff4040")))
-		draw_string(f, Vector2(0, h - 238), tt, HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color("f4c542"))
+		c.draw_style_box(sbc(Color(0, 0, 0, 0.5), 14), Rect2(w / 2.0 - bw2 / 2.0, h - 262, bw2, 34))
+		c.draw_rect(Rect2(w / 2.0 - bw2 / 2.0 + 8, h - 234, (bw2 - 16) * frac, 4), Color("3ddc84") if frac > 0.5 else (Color("ffb020") if frac > 0.25 else Color("ff4040")))
+		c.draw_string(f, Vector2(0, h - 238), tt, HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color("f4c542"))
 	# balões
 	for b in bubbles:
 		var bp := Vector2(w / 2.0, h - 250)
@@ -1198,19 +1244,21 @@ func _draw() -> void:
 			bp = seat_hand_pos(b.seat) + Vector2(0, 92 if n == 2 or b.seat == 2 else -92)
 		var sc := 1.0 + 0.25 * maxf(0.0, 1.0 - b.t * 4.0)
 		var bw := 230.0 * sc
-		draw_style_box(ui.sbox(Color("ffe066"), 22, Color("c0392b"), 4, 8), Rect2(bp - Vector2(bw / 2.0, 34 * sc), Vector2(bw, 60 * sc)))
-		draw_string(f, bp - Vector2(bw / 2.0, -10 * sc), b.txt, HORIZONTAL_ALIGNMENT_CENTER, bw, int(34 * sc), Color("8a1010"))
+		c.draw_style_box(sbc(Color("ffe066"), 22, Color("c0392b"), 4, 8), Rect2(bp - Vector2(bw / 2.0, 34 * sc), Vector2(bw, 60 * sc)))
+		c.draw_string(f, bp - Vector2(bw / 2.0, -10 * sc), b.txt, HORIZONTAL_ALIGNMENT_CENTER, bw, int(34 * sc), Color("8a1010"))
 	if net_paused():
-		_draw_pause(w, f)
+		_draw_pause(w, f, c)
 	if msg_t > 0.0:
 		var a := clampf(msg_t, 0.0, 1.0)
 		var mr := Rect2(w - 300, 244, 280, 74)
-		draw_style_box(ui.sbox(Color(0, 0, 0, 0.6 * a), 14, Color(0.96, 0.77, 0.26, 0.5 * a), 2), mr)
-		draw_multiline_string(f, mr.position + Vector2(12, 26), msg, HORIZONTAL_ALIGNMENT_CENTER, mr.size.x - 24, 17, 3, Color(1, 1, 1, a))
+		c.draw_style_box(sbc(Color(0, 0, 0, 0.6 * a), 14, Color(0.96, 0.77, 0.26, 0.5 * a), 2), mr)
+		c.draw_multiline_string(f, mr.position + Vector2(12, 26), msg, HORIZONTAL_ALIGNMENT_CENTER, mr.size.x - 24, 17, 3, Color(1, 1, 1, a))
 
 
 # aviso de pausa: faixa pequena no alto, à direita do placar (não tampa as cartas da mesa)
-func _draw_pause(w: float, f: Font) -> void:
+func _draw_pause(w: float, f: Font, ci: CanvasItem = null) -> void:
+	if ci == null:
+		ci = self
 	var txt := ""
 	var col := Color("ffb020")
 	if game.self_away:
@@ -1220,14 +1268,14 @@ func _draw_pause(w: float, f: Font) -> void:
 		txt = "%s caiu da conexão  •  %ds" % [game.opp_away_name, int(ceil(game.opp_away_t))]
 	var bw := 400.0
 	var r := Rect2(w - bw - 18.0, 150.0, bw, 62.0)  # à direita, abaixo do adversário e do SAIR
-	draw_style_box(ui.sbox(Color(0.03, 0.05, 0.08, 0.92), 18, col, 3, 10), r)
+	ci.draw_style_box(sbc(Color(0.03, 0.05, 0.08, 0.92), 18, col, 3, 10), r)
 	# ícone de pausa
 	var ic := r.position + Vector2(34, 31)
-	draw_circle(ic, 19, col.darkened(0.35))
-	draw_rect(Rect2(ic.x - 8, ic.y - 9, 6, 18), Color.WHITE)
-	draw_rect(Rect2(ic.x + 2, ic.y - 9, 6, 18), Color.WHITE)
-	draw_string(f, Vector2(r.position.x + 62, r.position.y + 27), "PARTIDA PAUSADA", HORIZONTAL_ALIGNMENT_LEFT, bw - 72, 19, col.lightened(0.3))
-	draw_string(f, Vector2(r.position.x + 62, r.position.y + 51), txt, HORIZONTAL_ALIGNMENT_LEFT, bw - 72, 17, Color.WHITE)
+	ci.draw_circle(ic, 19, col.darkened(0.35))
+	ci.draw_rect(Rect2(ic.x - 8, ic.y - 9, 6, 18), Color.WHITE)
+	ci.draw_rect(Rect2(ic.x + 2, ic.y - 9, 6, 18), Color.WHITE)
+	ci.draw_string(f, Vector2(r.position.x + 62, r.position.y + 27), "PARTIDA PAUSADA", HORIZONTAL_ALIGNMENT_LEFT, bw - 72, 19, col.lightened(0.3))
+	ci.draw_string(f, Vector2(r.position.x + 62, r.position.y + 51), txt, HORIZONTAL_ALIGNMENT_LEFT, bw - 72, 17, Color.WHITE)
 
 
 func _suit(ci: CanvasItem, c: Vector2, sz: float, s: int, col: Color) -> void:
@@ -1252,6 +1300,73 @@ func _suit(ci: CanvasItem, c: Vector2, sz: float, s: int, col: Color) -> void:
 const CARDS = preload("res://cards.gd")
 
 
+var cards_root: Control
+var over: Control
+var _cv := {}
+var _cv_used := {}
+var _sbc := {}
+var _win_tags: Array = []
+var _amarrou := false
+
+
+func _slot_order() -> Array:
+	var o: Array = ["m0", "m1", "m2", "vira"]
+	for seat in range(1, 4):
+		for i in 3:
+			o.append("o%d_%d" % [seat, i])
+	for k in 4:
+		o.append("l%d" % k)
+	for k in 4:
+		o.append("p%d" % k)
+	for i in 3:
+		o.append("h%d" % i)
+	return o
+
+
+# põe a carta do lugar `slot` na tela; só redesenha o nó se a carta/tamanho/estado mudou
+func _card(slot: String, r: Rect2, c: Dictionary, face: bool, hl: bool) -> void:
+	var v: Control = _cv.get(slot)
+	if v == null:
+		draw_card_on(self, r, c, face, hl)
+		return
+	_cv_used[slot] = true
+	var key := "%s|%s|%s|%s|%d|%d" % [str(game.save.get("deck", "classico")), str(c), face, hl, int(r.size.x), int(r.size.y)]
+	v.position = r.position
+	if v.size != r.size:
+		v.size = r.size
+	if not v.visible:
+		v.visible = true
+	if str(v.get_meta("k")) != key:
+		v.set_meta("k", key)
+		v.set_meta("c", c)
+		v.set_meta("f", face)
+		v.set_meta("h", hl)
+		v.queue_redraw()
+
+
+func _cv_draw(v: Control) -> void:
+	draw_card_on(v, Rect2(Vector2.ZERO, v.size), v.get_meta("c"), bool(v.get_meta("f")), bool(v.get_meta("h")))
+
+
+func _cards_end() -> void:
+	for slot in _cv:
+		if not _cv_used.has(slot) and (_cv[slot] as Control).visible:
+			(_cv[slot] as Control).visible = false
+	_cv_used.clear()
+
+
+# caixinhas de estilo guardadas (antes criava dezenas de caixas novas a cada quadro)
+func sbc(col: Color, radius: int = 18, border: Color = Color(1, 1, 1, 0.0), bw: int = 0, shadow: int = 0) -> StyleBoxFlat:
+	var key := "%s|%d|%s|%d|%d" % [col.to_html(), radius, border.to_html(), bw, shadow]
+	var sb: StyleBoxFlat = _sbc.get(key)
+	if sb == null:
+		if _sbc.size() > 400:
+			_sbc.clear()
+		sb = ui.sbox(col, radius, border, bw, shadow)
+		_sbc[key] = sb
+	return sb
+
+
 func draw_card_on(ci: CanvasItem, r: Rect2, c: Dictionary, face: bool, hl: bool) -> void:
 	var st: Dictionary = CARDS.style(str(game.save.get("deck", "classico")))
 	if not face or c.is_empty():
@@ -1265,7 +1380,7 @@ func _draw_manilha_tag(ci: CanvasItem, r: Rect2, c: Dictionary) -> void:
 	var f: Font = ThemeDB.fallback_font
 	if is_manilha(c):
 		var tag: String = ["OUROS", "ESPADA", "COPAS", "ZAP"][int(c.s)]
-		ci.draw_style_box(ui.sbox(Color("f4c542"), 6), Rect2(r.position.x + 4, r.end.y - r.size.y * 0.2, r.size.x - 8, r.size.y * 0.14))
+		ci.draw_style_box(sbc(Color("f4c542"), 6), Rect2(r.position.x + 4, r.end.y - r.size.y * 0.2, r.size.x - 8, r.size.y * 0.14))
 		ci.draw_string(f, Vector2(r.position.x, r.end.y - r.size.y * 0.09), tag, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(r.size.x * 0.11), Color("3a2a00"))
 
 

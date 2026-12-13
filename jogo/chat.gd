@@ -192,7 +192,8 @@ func _process(delta: float) -> void:
 		chat_btn.position = Vector2(16, y0)
 		mic_btn.position = Vector2(16, y0 + 70)
 		mic_btn.visible = bool(game.save.get("voice_mic", true))
-		panel.reset_size()
+		if panel.visible:
+			panel.reset_size()
 		panel.position = Vector2(112, y0 - 10)
 		# primeira vez que o botão de voz aparece: explica que é segurar
 		if mic_btn.visible and not bool(game.save.get("voice_tip", false)):
@@ -233,7 +234,15 @@ func _process(delta: float) -> void:
 		if test_t > 5.0 and test_done and emotes.is_empty() and not get_meta("emo_sent", false):
 			set_meta("emo_sent", true)
 			send(":e:riso")
-	draw_c.queue_redraw()
+	# só redesenha quando tem algo para mostrar (balões, figurinhas, aviso, gravando) e mais 1 quadro
+	# para apagar o que sumiu — antes redesenhava a cada quadro mesmo sem nada na tela
+	var busy := not bubbles.is_empty() or not emotes.is_empty() or talking or hint_t > 0.0
+	if busy or _drew_last:
+		draw_c.queue_redraw()
+	_drew_last = busy
+
+
+var _drew_last := true
 
 
 # ---------------------------------------------------------------- texto
