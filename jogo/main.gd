@@ -23,6 +23,7 @@ const DECKS := [
 	{"id": "dk_neon", "deck": "neon", "name": "Neon", "price": 1000, "tag": "Cartas escuras com brilho neon"},
 	{"id": "dk_preto", "deck": "preto", "name": "Black Edition", "price": 1200, "tag": "Preto e prata com listras vermelhas"},
 	{"id": "dk_ouro", "deck": "ouro", "name": "Baralho de Ouro", "price": 1500, "tag": "Todo dourado, para quem é rei da mesa"},
+	{"id": "dk_noel", "deck": "noel", "name": "Baralho Noel", "price": 0, "event": "natal26", "missao": true, "tag": "Prêmio das Missões de Natal"},
 ]
 # efeitos de vitória (aparecem para quem ganha a partida)
 const WFX := [
@@ -1271,7 +1272,7 @@ func _jfix(v):
 # entrou na conta em outro celular: troca o save deste pelo da nuvem
 func apply_recovered(code: String, tok: String, sv: Dictionary, eco_d = null) -> void:
 	var keep := {}
-	for k in ["sfx", "vib", "voice_hear", "voice_mic", "table_fx", "chats"]:
+	for k in ["sfx", "vib", "voice_hear", "voice_mic", "table_fx", "chats", "onb_done", "push_rem"]:
 		if save.has(k):
 			keep[k] = save[k]
 	keep["gfx_lite"] = save.get("gfx_lite", false)
@@ -2821,6 +2822,8 @@ func _notification(what: int) -> void:
 
 
 func on_back() -> void:
+	if ui.onb_active:
+		return  # boas-vindas (Google e nome): não fecha pelo voltar
 	if ui.has_modal():
 		ui.close_modal()
 		return
@@ -5855,6 +5858,9 @@ func missions() -> Array:
 func mission_event(ev: String, amount: int) -> void:
 	if bot or net_auto:
 		return
+	evm_event(ev, amount)
+	if ev == "play":
+		ref_play()
 	var changed := false
 	for m in missions():
 		if str(m.ev) == ev and int(m.prog) < int(m.n):
@@ -5863,6 +5869,152 @@ func mission_event(ev: String, amount: int) -> void:
 	if changed and ui != null:
 		ui.missions_badge()
 
+
+
+# ---------------------------------------------------------------- missões do evento (valem o evento todo)
+# Missões de Natal: progresso guardado em save.evm (some quando o evento acaba). Completou todas:
+# ganha o Baralho Noel (só sai aqui) + grana.
+const EVENT_MISSIONS := [
+	{"id": "nm_play15", "ev": "play", "n": 15, "txt": "Jogue 15 partidas", "c": 600, "g": 0},
+	{"id": "nm_win8", "ev": "win", "n": 8, "txt": "Ganhe 8 partidas", "c": 900, "g": 0},
+	{"id": "nm_pocket80", "ev": "pocket", "n": 80, "txt": "Encaçape 80 bolas", "c": 700, "g": 0},
+	{"id": "nm_truco5", "ev": "truco_win", "n": 5, "txt": "Ganhe 5 partidas de truco", "c": 900, "g": 0},
+	{"id": "nm_online6", "ev": "online", "n": 6, "txt": "Jogue 6 partidas online", "c": 1000, "g": 10},
+	{"id": "nm_multi10", "ev": "multi", "n": 10, "txt": "Encaçape 2+ bolas na mesma tacada (10 vezes)", "c": 800, "g": 0},
+	{"id": "nm_spin7", "ev": "spin_day", "n": 7, "txt": "Gire a roleta em 7 dias diferentes", "c": 0, "g": 15},
+]
+const EVENT_FINAL := {"item": "dk_noel", "g": 20}
+
+
+func evm() -> Dictionary:
+	var d: Dictionary = save.get("evm", {})
+	if str(d.get("id", "")) != str(EVENT.id):
+		d = {"id": str(EVENT.id), "p": {}, "got": [], "final": false, "sd": ""}
+		save["evm"] = d
+	return d
+
+
+func evm_prog(id: String) -> int:
+	return int((evm().p as Dictionary).get(id, 0))
+
+
+func evm_event(ev: String, amount: int) -> void:
+	if not event_active():
+		return
+	var d := evm()
+	if ev == "spin":
+		# roleta conta 1 vez por dia
+		if str(d.sd) == today_str():
+			return
+		d.sd = today_str()
+		ev = "spin_day"
+		amount = 1
+	var changed := false
+	for m in EVENT_MISSIONS:
+		if str(m.ev) == ev:
+			var cur := evm_prog(str(m.id))
+			if cur < int(m.n):
+				d.p[str(m.id)] = mini(int(m.n), cur + amount)
+				changed = true
+	if changed and ui != null:
+		ui.missions_badge()
+
+
+func evm_ready() -> int:
+	if not event_active():
+		return 0
+	var d := evm()
+	var k := 0
+	for m in EVENT_MISSIONS:
+		if evm_prog(str(m.id)) >= int(m.n) and not (d.got as Array).has(str(m.id)):
+			k += 1
+	if evm_all_done() and not bool(d.final):
+		k += 1
+	return k
+
+
+func evm_all_done() -> bool:
+	var got: Array = evm().got
+	for m in EVENT_MISSIONS:
+		if not got.has(str(m.id)):
+			return false
+	return true
+
+
+func evm_claim(id: String) -> void:
+	if not event_active():
+		return
+	var d := evm()
+	for m in EVENT_MISSIONS:
+		if str(m.id) == id and evm_prog(id) >= int(m.n) and not (d.got as Array).has(id):
+			(d.got as Array).append(id)
+			var c := int(m.c)
+			var g := int(m.g)
+			save.coins += c
+			save["grana"] = int(save.get("grana", 0)) + g
+			eco(c, g, "missao")
+			write_save()
+			if ui != null:
+				var big := ("+%d MOEDAS" % c) if c > 0 else ""
+				if g > 0:
+					big += ("  " if big != "" else "") + "+%d GRANA" % g
+				ui.show_reward("Missão de Natal concluída!", big, {"coins": c})
+				ui.refresh_top()
+				ui.missions_badge()
+
+
+func evm_claim_final() -> void:
+	var d := evm()
+	if not event_active() or not evm_all_done() or bool(d.final):
+		return
+	d.final = true
+	var it := str(EVENT_FINAL.item)
+	add_item(it)
+	var g := int(EVENT_FINAL.g)
+	save["grana"] = int(save.get("grana", 0)) + g
+	eco(0, g, "missao")
+	write_save()
+	if ui != null:
+		ui.show_reward("Você completou as Missões de Natal!", "%s  +%d GRANA" % [str(item_def(it).get("name", "")), g], {"coins": 0})
+		ui.refresh_top()
+		ui.missions_badge()
+
+
+# ---------------------------------------------------------------- CONVIDE E GANHE
+# O servidor guarda o prêmio de convite (total ganho); o celular resgata só a diferença do que já pegou.
+func ref_prize(m: Dictionary) -> void:
+	var dc := int(m.get("c", 0)) - int(save.get("ref_gc", 0))
+	var dg := int(m.get("g", 0)) - int(save.get("ref_gg", 0))
+	if dc <= 0 and dg <= 0:
+		return
+	# no meio de uma partida ou com outra janela aberta: entrega quando voltar ao menu
+	if st != St.MENU or (ui != null and ui.has_modal()):
+		get_tree().create_timer(3.0).timeout.connect(ref_prize.bind(m))
+		return
+	save["ref_gc"] = int(m.get("c", 0))
+	save["ref_gg"] = int(m.get("g", 0))
+	dc = maxi(0, dc)
+	dg = maxi(0, dg)
+	save.coins += dc
+	save["grana"] = int(save.get("grana", 0)) + dg
+	eco(dc, dg, "ref")
+	write_save()
+	if ui != null:
+		var why: Array = m.get("why", [])
+		var head := "PRÊMIO DE CONVITE!"
+		if why.size() > 0:
+			var w := str(why[why.size() - 1])
+			head = w + "!" if w.begins_with("Convite de") else "%s jogou 3 partidas: prêmio de convite!" % w
+		ui.show_reward(head, ("+%d MOEDAS" % dc) + ("  +%d GRANA" % dg if dg > 0 else ""), {"coins": dc})
+		ui.refresh_top()
+
+
+# entrou com o código de um amigo: cada partida terminada conta (o servidor confere e para em 3)
+func ref_play() -> void:
+	if str(save.get("ref_by", "")) == "" or bool(save.get("ref_done", false)):
+		return
+	if net != null:
+		net.world_send({"t": "ref_play"})
 
 func missions_ready() -> int:
 	var k := 0
@@ -5892,12 +6044,77 @@ func _daily_after_splash() -> void:
 	if ui != null and ui.has_modal():
 		get_tree().create_timer(1.5).timeout.connect(_daily_after_splash)
 		return
+	# boas-vindas: 1ª vez no jogo -> conectar o Google e escolher o nome; quem ainda é "Jogador" -> escolher o nome.
+	# Só depois vem o prêmio do dia e o tutorial (a função é chamada de novo quando termina).
+	if not net_auto and not bot and ui != null and not ui.onb_active:
+		if needs_welcome():
+			ui.open_welcome(_daily_after_splash)
+			return
+		if needs_name():
+			ui.open_name_pick(_daily_after_splash)
+			return
+	daily_flow_done = true
 	check_daily()
 	get_tree().create_timer(1.0).timeout.connect(_league_after)
 	# passe montado em segundo plano (menu parado): abrir o passe depois é na hora
 	get_tree().create_timer(3.0).timeout.connect(func():
 		if ui != null and st == St.MENU:
 			ui.pass_prebuild())
+
+
+var daily_flow_done := false
+
+
+# jogador novo de verdade (nunca jogou, nunca viu as boas-vindas)
+func needs_welcome() -> bool:
+	if bool(save.get("onb_done", false)) or bool(save.get("tut_done", false)):
+		return false
+	return int(save.get("played", 0)) == 0 and int(save.get("truco_wins", 0)) + int(save.get("truco_losses", 0)) == 0
+
+
+# ainda sem nome (aparece como "Jogador" para todo mundo)
+func needs_name() -> bool:
+	var n := str(save.get("name", "")).strip_edges()
+	return n == "" or n.to_lower() == "jogador"
+
+
+# confere o nome escolhido: "" = pode usar; senão devolve o motivo
+const NAME_RESERVED := ["jogador", "player", "adversario", "adversário", "convidado", "sinucou", "goscripts", "admin", "adm", "suporte", "moderador", "oficial", "oitao", "oitão"]
+func name_problem(n: String) -> String:
+	n = name_tidy(n)
+	if n.length() < 3:
+		return "Use pelo menos 3 letras."
+	if n.length() > 15:
+		return "Use no máximo 15 letras."
+	var rx := RegEx.new()
+	rx.compile("^[\\p{L}\\p{N} _.\\-]+$")
+	if rx.search(n) == null:
+		return "Use só letras, números, espaço, ponto, traço e _."
+	var rl := RegEx.new()
+	rl.compile("\\p{L}")
+	if rl.search(n) == null:
+		return "O nome precisa ter letras."
+	var low := n.to_lower()
+	for w in NAME_RESERVED:
+		if low == w or low.begins_with("jogador") or (w.length() >= 5 and low.replace(" ", "").find(w) >= 0):
+			return "Esse nome não pode ser usado. Escolha um nome seu."
+	if safety != null:
+		if safety.clean(n) != n:
+			return "Esse nome não é permitido. Escolha outro."
+		# palavrão grudado em outra palavra (ex.: "CaralhoX"); só palavras de 5+ letras para não barrar nomes normais
+		var fl: String = safety._fold(n.replace(" ", ""))
+		for bw in safety.BAD:
+			if str(bw).length() >= 5 and fl.find(safety._fold(str(bw))) >= 0:
+				return "Esse nome não é permitido. Escolha outro."
+	return ""
+
+
+# tira espaços repetidos e das pontas
+func name_tidy(n: String) -> String:
+	n = n.strip_edges()
+	while n.find("  ") >= 0:
+		n = n.replace("  ", " ")
+	return n
 
 
 func _league_after() -> void:
@@ -5910,11 +6127,8 @@ func _league_after() -> void:
 	if not bool(save.get("tut_done", false)) and int(save.get("played", 0)) == 0 and int(save.get("truco_wins", 0)) + int(save.get("truco_losses", 0)) == 0 and not net_auto:
 		get_tree().create_timer(1.2).timeout.connect(func():
 			if ui != null and not ui.has_modal() and st == St.MENU:
-				# celular novo / versão da loja: dá a chance de trazer a conta antiga pelo Google
-				ui.confirm("BEM-VINDO AO SINUCOU!", "Já jogava o Sinucou em outro celular?\nEntre com o Google para trazer suas moedas, itens e progresso.", "ENTRAR COM GOOGLE", func():
-					net.send_glink("login")
-					ui.say("Abrindo o Google... escolha a conta e depois volte para o jogo."), "SOU NOVO", func():
-					tutorial.start_full()))
+				# o Google e o nome já foram feitos nas boas-vindas: o Oitão começa a ensinar
+				tutorial.start_full())
 	elif news != null and news.should_show() and not net_auto and not bot:
 		# novidade da atualização (uma vez só)
 		get_tree().create_timer(1.0).timeout.connect(func():

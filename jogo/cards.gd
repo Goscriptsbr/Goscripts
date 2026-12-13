@@ -16,6 +16,9 @@ const STYLES := {
 		"frame": Color("00e5ff"), "b_bg": Color("070a1f"), "b_rim": Color("00e5ff"), "b_in": Color("0c1236"), "b_trim": Color("ff3df2"), "b_pat": 3, "b_txt": Color("070a1f"), "glow": true},
 	"esmeralda": {"face": Color("f3f8f1"), "edge": Color("0f6b45"), "ew": 2.5, "red": Color("b3122e"), "black": Color("0b3d2a"),
 		"frame": Color("0f6b45"), "b_bg": Color("0a4430"), "b_rim": Color("d4af37"), "b_in": Color("0f6b45"), "b_trim": Color("d4af37"), "b_pat": 1, "b_txt": Color("0a4430")},
+	# prêmio das Missões de Natal: vermelho com flocos de neve, frente creme com friso vermelho e naipes pretos em verde
+	"noel": {"face": Color("fffaf0"), "face2": Color("fff1dc"), "edge": Color("b3122e"), "ew": 2.5, "red": Color("c4161c"), "black": Color("0d4a2c"),
+		"frame": Color("b3122e"), "b_bg": Color("7d0c18"), "b_rim": Color("f6f6f6"), "b_in": Color("b3122e"), "b_trim": Color("ffffff"), "b_pat": 4, "b_txt": Color("7d0c18")},
 }
 
 static var face_tex := {}
@@ -133,6 +136,30 @@ static func draw_back(ci: CanvasItem, r: Rect2, st: Dictionary) -> void:
 		while gy < inner.end.y - 1.0:
 			ci.draw_line(Vector2(inner.position.x + 2, gy), Vector2(inner.end.x - 2, gy), Color(st.b_rim.r, st.b_rim.g, st.b_rim.b, 0.25), 1.0)
 			gy += gs
+	elif pat == 4:
+		# flocos de neve em fileiras desencontradas + listra de bengala no topo e embaixo
+		var fs := inner.size.x / 4.0
+		var fr := fs * 0.26
+		var fc := Color(1, 1, 1, 0.42)
+		var row := 0
+		var fy := inner.position.y + fs * 0.5
+		while fy < inner.end.y:
+			var fx := inner.position.x + fs * (0.25 if row % 2 == 0 else 0.75)
+			while fx < inner.end.x:
+				for k in 3:
+					var dv := Vector2.from_angle(float(k) * PI / 3.0 + PI / 2.0) * fr
+					ci.draw_line(Vector2(fx, fy) - dv, Vector2(fx, fy) + dv, fc, maxf(1.0, r.size.x * 0.012))
+				fx += fs
+			fy += fs * 0.85
+			row += 1
+		var sh := inner.size.y * 0.06
+		for yy in [inner.position.y, inner.end.y - sh]:
+			var band := Rect2(inner.position.x, float(yy), inner.size.x, sh)
+			ci.draw_rect(band, Color(1, 1, 1, 0.9))
+			var sx := band.position.x - sh
+			while sx < band.end.x:
+				_seg(ci, Vector2(sx, band.end.y), Vector2(sx + sh, band.position.y), band, Color("c4161c"), maxf(1.0, sh * 0.45))
+				sx += sh * 1.1
 	# filete interno e quatro losanguinhos nos cantos
 	var in2 := inner.grow(-inner.size.x * 0.07)
 	ci.draw_rect(in2, Color(lc.r, lc.g, lc.b, 0.45), false, 1.0)

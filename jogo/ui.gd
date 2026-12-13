@@ -100,6 +100,10 @@ var friends_box: VBoxContainer
 var friend_edit: LineEdit
 var search_box: VBoxContainer
 var fr_btn: Button
+var inv_btn: Button
+var mis_ev_btn: Button
+var ref_box: VBoxContainer
+var ref_last := {}
 var friends_t := 0.0
 var invite_panel: PanelContainer
 var invite_box: VBoxContainer
@@ -954,6 +958,9 @@ func _build_main() -> void:
 	fr_btn = round_corner_btn("AMIGOS", "person", Color("2f7fd6"))
 	fr_btn.pressed.connect(show_screen.bind("amigos"))
 	bl.add_child(fr_btn)
+	inv_btn = round_corner_btn("CONVIDAR", "gift", Color("d63c6e"))
+	inv_btn.pressed.connect(open_invite)
+	bl.add_child(inv_btn)
 	var pf2 := round_corner_btn("PERFIL", "person", Color("16897f"))
 	pf2.pressed.connect(show_screen.bind("perfil"))
 	bl.add_child(pf2)
@@ -1523,6 +1530,12 @@ func _glyph(c: Control, kind: String, p: Vector2, col: Color = Color.WHITE, k: f
 			c.draw_colored_polygon(PackedVector2Array([p + Vector2(12, -5) * k, p + Vector2(5, -11) * k, p + Vector2(5, 1) * k]), col)
 			c.draw_line(p + Vector2(10, 6) * k, p + Vector2(-8, 6) * k, col, 3.0 * k)
 			c.draw_colored_polygon(PackedVector2Array([p + Vector2(-12, 6) * k, p + Vector2(-5, 0) * k, p + Vector2(-5, 12) * k]), col)
+		"gift":
+			c.draw_style_box(sbox(col, 3), Rect2(p + Vector2(-12, -3) * k, Vector2(24, 15) * k))
+			c.draw_style_box(sbox(col, 3), Rect2(p + Vector2(-14, -9) * k, Vector2(28, 7) * k))
+			c.draw_rect(Rect2(p + Vector2(-2, -9) * k, Vector2(4, 21) * k), Color(0, 0, 0, 0.3))
+			c.draw_arc(p + Vector2(-5, -12) * k, 4.5 * k, PI * 0.1, PI * 1.6, 10, col, 2.5 * k)
+			c.draw_arc(p + Vector2(5, -12) * k, 4.5 * k, -PI * 0.6, PI * 0.9, 10, col, 2.5 * k)
 		"search":
 			c.draw_arc(p + Vector2(-2, -2) * k, 7 * k, 0, TAU, 20, col, 2.5 * k)
 			c.draw_line(p + Vector2(3, 3) * k, p + Vector2(9, 9) * k, col, 3.0 * k)
@@ -4760,7 +4773,7 @@ func _shop_refresh() -> void:
 	if shop_tab == "inv":
 		var src: Array = srcmap.get(inv_sub, game.FELTS)
 		for it in src:
-			if owned_l.has(it.id) or int(it.get("price", 1)) == 0 and (str(it.id).begins_with("dk_") or str(it.id).begins_with("wf_") or str(it.id).begins_with("rb_")):
+			if owned_l.has(it.id) or int(it.get("price", 1)) == 0 and not it.has("missao") and (str(it.id).begins_with("dk_") or str(it.id).begins_with("wf_") or str(it.id).begins_with("rb_")):
 				items.append(it)
 	else:
 		var src2: Array = game.CUES if shop_tab == "cue" else srcmap.get(shop_tab, game.FELTS)
@@ -5213,6 +5226,7 @@ func _build_settings() -> void:
 	var rpb := mk_btn("●  MEUS REPLAYS", 254, 56, Color("b8323a"), 20)
 	rpb.pressed.connect(open_replays)
 	br.add_child(rpb)
+	_set_row(lv, "push_rem", "Lembretes no celular", "Roleta, missões e eventos (no máximo 1 por dia)", "bell")
 	# ---------- cartão SOM E JOGO
 	var rc := _set_card("SOM E JOGO", Color("3ddc84"), "gear")
 	cols.add_child(rc)
@@ -5386,6 +5400,13 @@ func _set_icon(c: Control, kind: String, p: Vector2, col: Color, on: bool) -> vo
 				c.draw_line(p, p + Vector2.from_angle(a) * 12, col, 2.5)
 			c.draw_circle(p, 5, col)
 			c.draw_circle(p + Vector2(11, -10), 2.5, col)
+		"bell":
+			c.draw_arc(p + Vector2(0, -3), 8, PI, TAU, 14, col, 3.0)
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(-8, -3), p + Vector2(8, -3), p + Vector2(10, 7), p + Vector2(-10, 7)]), col)
+			c.draw_rect(Rect2(p + Vector2(-12, 6), Vector2(24, 3)), col)
+			c.draw_circle(p + Vector2(0, 11), 3, col)
+			if not on:
+				c.draw_line(p + Vector2(-11, -12), p + Vector2(11, 12), Color("ff6a4a"), 2.5)
 		"ear":
 			c.draw_arc(p + Vector2(0, -2), 9, PI, TAU + 0.6, 16, col, 3.0)
 			c.draw_line(p + Vector2(7, 3), p + Vector2(1, 12), col, 3.0)
@@ -5720,7 +5741,11 @@ func _replays_refresh() -> void:
 
 
 func _save_name() -> void:
-	var n := name_edit.text.strip_edges().left(15)
+	var n: String = game.name_tidy(name_edit.text).left(15)
+	var why: String = game.name_problem(n)
+	if why != "":
+		say(why, 3.5)
+		return
 	game.save.name = n
 	game.write_save()
 	game.net.send_hello()
@@ -5739,6 +5764,8 @@ func _cycle_timer() -> void:
 func _toggle(k: String) -> void:
 	game.save[k] = not bool(game.save.get(k, true))
 	game.write_save()
+	if k == "push_rem" and game.net != null:
+		game.net.world_send({"t": "push_pref", "rem": bool(game.save[k])})
 	_settings_refresh()
 
 
@@ -6557,11 +6584,19 @@ func _build_missoes() -> void:
 	var v := mk_screen("missoes", 12)
 	add_bg("missoes", "res://assets/menu_bg.jpg", 0.2)
 	v.add_child(mk_lbl("MISSÕES DO DIA", 42, Color("f4c542"), 10))
+	# linha do relógio + botão das missões do evento (na mesma linha: a tela não cresce)
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 18)
+	hrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(hrow)
 	mis_head = mk_lbl("", 18, Color(1, 1, 1, 0.8), 3)
-	v.add_child(mis_head)
+	hrow.add_child(mis_head)
+	mis_ev_btn = mk_btn("★ MISSÕES DE NATAL", 330, 44, Color("c0303a"), 18)
+	mis_ev_btn.pressed.connect(open_evm)
+	hrow.add_child(mis_ev_btn)
 	# 5 missões por dia: lista com rolagem (cabe em qualquer tela)
 	var msc := ScrollContainer.new()
-	msc.custom_minimum_size = Vector2(980, 470)
+	msc.custom_minimum_size = Vector2(980, 440)
 	msc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	msc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(msc)
@@ -6582,6 +6617,10 @@ func _missoes_refresh() -> void:
 	var left_h := 23 - int(t.hour)
 	var left_m := 59 - int(t.minute)
 	mis_head.text = "Novas missões em %dh %02dmin  •  Dias seguidos jogando: %d" % [left_h, left_m, int(game.save.get("daily_streak", 0))]
+	if mis_ev_btn != null:
+		mis_ev_btn.visible = game.event_active()
+		var er: int = game.evm_ready()
+		mis_ev_btn.text = "★ MISSÕES DE NATAL" + ("  (%d!)" % er if er > 0 else "")
 	# lista igual à última vez: não remonta (abrir MISSÕES fica na hora)
 	var ms: Array = game.missions()
 	var key := ""
@@ -6644,7 +6683,7 @@ func _missoes_refresh() -> void:
 
 func missions_badge() -> void:
 	if mis_btn != null:
-		var k: int = game.missions_ready()
+		var k: int = game.missions_ready() + game.evm_ready()
 		_set_badge(mis_btn, str(k) if k > 0 else "")
 
 
@@ -7872,6 +7911,9 @@ func open_event() -> void:
 		var k2 := mk_btn("◆ %d" % kg, 150, 56, PURPLE if int(game.save.grana) >= kg else GRAY, 22)
 		k2.pressed.connect(_event_buy.bind(left, kg, true))
 		kb.add_child(k2)
+	var emb := mk_btn("★ MISSÕES", 190, 50, Color("c0303a"), 20)
+	emb.pressed.connect(open_evm)
+	kb.add_child(emb)
 	var close := mk_btn("FECHAR", 200, 50, GRAY, 22)
 	close.pressed.connect(close_modal)
 	kb.add_child(close)
@@ -8220,3 +8262,482 @@ func _draw_mode_art(c: CanvasItem, art: Rect2, col: Color, four: bool) -> void:
 	# legenda VOCÊ
 	c.draw_string(ThemeDB.fallback_font, Vector2(ctr.x - 105.0 - 60.0, art.end.y - 18), "VOCÊ" if not four else "VOCÊ + PARCEIRO", HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(1, 1, 1, 0.7))
 	c.draw_string(ThemeDB.fallback_font, Vector2(ctr.x + 105.0 - 60.0, art.end.y - 18), "ADVERSÁRIO" if not four else "DUPLA RIVAL", HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(1, 1, 1, 0.7))
+
+
+# ---------------------------------------------------------------- CONVIDE E GANHE
+const STORE_URL := "https://play.google.com/store/apps/details?id=br.com.goscripts.sinucou"
+
+
+func _ref_share_text() -> String:
+	return "Bora jogar Sinucou, sinuca e truco online comigo! Baixe aqui: %s e coloque meu código %s em CONVIDAR pra ganhar 1.500 moedas e 10 de grana." % [STORE_URL, game.my_code()]
+
+
+func open_invite() -> void:
+	game.net.connect_server()
+	ref_box = _modal_box("CONVIDE E GANHE")
+	(ref_box.get_child(0) as Label).add_theme_color_override("font_color", Color("ff8ab0"))
+	_ref_render()
+	if game.net != null:
+		game.net.world_send({"t": "ref_info"})
+
+
+func ref_info(m: Dictionary) -> void:
+	ref_last = m
+	if inv_btn != null:
+		_set_badge(inv_btn, "!" if bool(m.get("canUse", false)) else "")
+	_ref_render()
+
+
+func ref_result(m: Dictionary) -> void:
+	if bool(m.get("ok", false)):
+		say("Pronto! Você entrou com o código de %s." % str(m.get("name", "")), 4.0)
+	else:
+		say(str(m.get("msg", "Não deu certo.")), 4.0)
+
+
+func _ref_render() -> void:
+	if ref_box == null or not is_instance_valid(ref_box) or not has_modal():
+		return
+	while ref_box.get_child_count() > 1:
+		var ch := ref_box.get_child(1)
+		ref_box.remove_child(ch)
+		ch.queue_free()
+	var m := ref_last
+	var pi: Dictionary = m.get("pi", {"c": 3000, "g": 25})
+	var pn: Dictionary = m.get("pn", {"c": 1500, "g": 10})
+	var info := mk_lbl("Mande o Sinucou para um amigo. Quando ele colocar o seu código e jogar 3 partidas,\nvocê ganha %s moedas + %d de grana. Ele ganha %s moedas + %d de grana na hora!" % [_milhar(int(pi.c)), int(pi.g), _milhar(int(pn.c)), int(pn.g)], 18, Color(1, 1, 1, 0.85), 2)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ref_box.add_child(info)
+	var cp := PanelContainer.new()
+	cp.add_theme_stylebox_override("panel", sbox(Color(0.3, 0.05, 0.12, 0.6), 18, Color("ff8ab0"), 2, 8))
+	cp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ref_box.add_child(cp)
+	var ch2 := VBoxContainer.new()
+	cp.add_child(margin(ch2, 8))
+	ch2.add_child(mk_lbl("SEU CÓDIGO", 15, Color(1, 1, 1, 0.6), 2))
+	ch2.add_child(mk_lbl(game.my_code(), 44, Color("ffe066"), 6))
+	var br := HBoxContainer.new()
+	br.add_theme_constant_override("separation", 12)
+	br.alignment = BoxContainer.ALIGNMENT_CENTER
+	ref_box.add_child(br)
+	var wb := mk_btn("ENVIAR NO WHATSAPP", 330, 58, Color("1fa85a"), 21)
+	wb.pressed.connect(func():
+		OS.shell_open("https://wa.me/?text=" + _ref_share_text().uri_encode()))
+	br.add_child(wb)
+	var cb := mk_btn("COPIAR CONVITE", 250, 58, BLUE, 21)
+	cb.pressed.connect(func():
+		DisplayServer.clipboard_set(_ref_share_text())
+		say("Convite copiado! Cole no grupo ou na conversa com seu amigo."))
+	br.add_child(cb)
+	if not m.is_empty():
+		ref_box.add_child(mk_lbl("Amigos que entraram com seu código: %d   •   Prêmios ganhos: %d de %d" % [int(m.get("joined", 0)), int(m.get("n", 0)), int(m.get("max", 10))], 17, Color("8dffb0"), 2))
+	else:
+		ref_box.add_child(mk_lbl("Conectando ao servidor...", 16, Color(1, 1, 1, 0.5), 2))
+	# quem é novo: lugar para pôr o código do amigo
+	if str(m.get("by", "")) != "":
+		var pl := int(m.get("plays", 0))
+		var nd := int(m.get("need", 3))
+		var t := "Você entrou com o código de %s." % str(m.get("byName", m.by))
+		t += ("  Jogue mais %d partida%s para ele ganhar o prêmio!" % [nd - pl, "" if nd - pl == 1 else "s"]) if pl < nd else "  Ele já ganhou o prêmio. Valeu!"
+		ref_box.add_child(mk_lbl(t, 16, Color(1, 1, 1, 0.65), 2))
+	elif bool(m.get("canUse", false)):
+		var sep := ColorRect.new()
+		sep.color = Color(1, 1, 1, 0.12)
+		sep.custom_minimum_size = Vector2(600, 2)
+		sep.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ref_box.add_child(sep)
+		var dl := int(m.get("daysLeft", 7))
+		ref_box.add_child(mk_lbl("Um amigo te convidou? Coloque o código dele (vale por mais %d dia%s):" % [dl, "" if dl == 1 else "s"], 17, Color("ffd27a"), 2))
+		var er := HBoxContainer.new()
+		er.add_theme_constant_override("separation", 10)
+		er.alignment = BoxContainer.ALIGNMENT_CENTER
+		ref_box.add_child(er)
+		var e := _edit("CÓDIGO DO AMIGO", false, 8)
+		e.custom_minimum_size = Vector2(260, 54)
+		er.add_child(e)
+		var ub := mk_btn("USAR CÓDIGO", 200, 54, GOLD, 20)
+		ub.pressed.connect(func():
+			var c := e.text.strip_edges().to_upper()
+			if c.length() < 4:
+				say("Digite o código do seu amigo (6 letras e números).")
+				return
+			if game.net == null or not game.net.server_ok:
+				say("Sem conexão com o servidor. Tente de novo em instantes.")
+				return
+			game.net.world_send({"t": "ref_use", "code": c}))
+		er.add_child(ub)
+	var close := mk_btn("FECHAR", 200, 50, GRAY, 22)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close.pressed.connect(close_modal)
+	ref_box.add_child(close)
+
+
+func _milhar(n: int) -> String:
+	var t := str(n)
+	var out := ""
+	while t.length() > 3:
+		out = "." + t.substr(t.length() - 3) + out
+		t = t.substr(0, t.length() - 3)
+	return t + out
+
+
+# ---------------------------------------------------------------- MISSÕES DE NATAL
+var evm_box: VBoxContainer
+
+
+func open_evm() -> void:
+	if not game.event_active():
+		say("O evento terminou.")
+		return
+	evm_box = _modal_box("★  MISSÕES DE NATAL  ★")
+	(evm_box.get_child(0) as Label).add_theme_color_override("font_color", Color("ff7a7a"))
+	_evm_render()
+
+
+func _evm_render() -> void:
+	if evm_box == null or not is_instance_valid(evm_box) or not has_modal():
+		return
+	while evm_box.get_child_count() > 1:
+		var ch := evm_box.get_child(1)
+		evm_box.remove_child(ch)
+		ch.queue_free()
+	var dl: int = game.event_days_left()
+	evm_box.add_child(mk_lbl("Valem até o fim do evento (faltam %d dia%s). Complete todas e ganhe o Baralho Noel!" % [dl, "" if dl == 1 else "s"], 17, Color(1, 1, 1, 0.75), 2))
+	var d: Dictionary = game.evm()
+	var got: Array = d.got
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(860, 330)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	evm_box.add_child(sc)
+	var lst := VBoxContainer.new()
+	lst.add_theme_constant_override("separation", 6)
+	lst.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(lst)
+	for m in game.EVENT_MISSIONS:
+		var id := str(m.id)
+		var pr: int = game.evm_prog(id)
+		var done: bool = pr >= int(m.n)
+		var claimed: bool = got.has(id)
+		var row := PanelContainer.new()
+		row.add_theme_stylebox_override("panel", sbox(Color(0.08, 0.02, 0.03, 0.9), 14, GOLD if done and not claimed else Color(1, 1, 1, 0.14), 2, 4))
+		lst.add_child(row)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		row.add_child(margin(h, 6))
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 2)
+		col.custom_minimum_size = Vector2(470, 0)
+		h.add_child(col)
+		var tl := mk_lbl(str(m.txt), 18, Color.WHITE, 3)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		col.add_child(tl)
+		var pb := ProgressBar.new()
+		pb.custom_minimum_size = Vector2(470, 10)
+		pb.show_percentage = false
+		pb.max_value = int(m.n)
+		pb.value = pr
+		pb.add_theme_stylebox_override("background", sbox(Color(0, 0, 0, 0.55), 6))
+		pb.add_theme_stylebox_override("fill", sbox(GREEN if done else Color("e5484d"), 6))
+		col.add_child(pb)
+		var rw := HBoxContainer.new()
+		rw.add_theme_constant_override("separation", 4)
+		rw.alignment = BoxContainer.ALIGNMENT_CENTER
+		rw.custom_minimum_size = Vector2(160, 0)
+		if int(m.c) > 0:
+			rw.add_child(coin_icon(24))
+			rw.add_child(mk_lbl("+%d" % int(m.c), 20, Color("ffe066"), 3))
+		if int(m.g) > 0:
+			rw.add_child(grana_icon(22))
+			rw.add_child(mk_lbl("+%d" % int(m.g), 20, Color("d9a6ff"), 3))
+		h.add_child(rw)
+		var b: Button
+		if claimed:
+			b = mk_btn("FEITO ✓", 170, 44, GRAY, 18)
+			b.disabled = true
+		elif done:
+			b = mk_btn("COLETAR", 170, 44, GREEN, 20)
+			b.pressed.connect(func():
+				game.evm_claim(id))
+		else:
+			b = mk_btn("%d / %d" % [pr, int(m.n)], 170, 44, Color(0.16, 0.1, 0.12), 18)
+			b.disabled = true
+		h.add_child(b)
+	# prêmio final
+	var fr := PanelContainer.new()
+	fr.add_theme_stylebox_override("panel", sbox(Color(0.2, 0.03, 0.06, 0.95), 18, Color("ffd34a"), 2, 6))
+	evm_box.add_child(fr)
+	var fh := HBoxContainer.new()
+	fh.add_theme_constant_override("separation", 16)
+	fr.add_child(margin(fh, 6))
+	if game.gift != null:
+		fh.add_child(game.gift.item_preview(str(game.EVENT_FINAL.item), 0.62))
+	var fv := VBoxContainer.new()
+	fv.alignment = BoxContainer.ALIGNMENT_CENTER
+	fv.custom_minimum_size = Vector2(420, 0)
+	fh.add_child(fv)
+	var fl := mk_lbl("PRÊMIO FINAL: BARALHO NOEL + %d GRANA" % int(game.EVENT_FINAL.g), 20, Color("ffd34a"), 4)
+	fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	fv.add_child(fl)
+	var fs := mk_lbl("Exclusivo: só sai aqui, nas Missões de Natal (%d de %d feitas)" % [got.size(), game.EVENT_MISSIONS.size()], 15, Color(1, 1, 1, 0.65), 2)
+	fs.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	fv.add_child(fs)
+	var fb: Button
+	if bool(d.final):
+		fb = mk_btn("✓ JÁ É SEU", 200, 50, GRAY, 18)
+		fb.disabled = true
+	elif game.evm_all_done():
+		fb = mk_btn("PEGAR PRÊMIO", 200, 50, GOLD, 20)
+		fb.pressed.connect(game.evm_claim_final)
+	else:
+		fb = mk_btn("FALTAM %d" % (game.EVENT_MISSIONS.size() - got.size()), 200, 50, Color(0.16, 0.1, 0.12), 18)
+		fb.disabled = true
+	fb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fh.add_child(fb)
+	var close := mk_btn("FECHAR", 200, 48, GRAY, 20)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close.pressed.connect(close_modal)
+	evm_box.add_child(close)
+
+
+# ---------------------------------------------------------------- BOAS-VINDAS (1ª vez: Google e nome)
+# Passos: "welcome" (conectar o Google) -> "wait" (esperando o Google) -> "login" (achou conta antiga) -> "name".
+# Um vigia reabre o passo atual se alguma outra janela fechar a nossa (nunca fica travado sem nome).
+var onb_active := false
+var onb_step := ""
+var onb_cb := Callable()
+var onb_note := ""
+var onb_gname := ""
+var onb_login := {}
+var onb_timer: Timer
+var name_edit_onb: LineEdit
+var name_err_lbl: Label
+
+
+func open_welcome(cb: Callable) -> void:
+	onb_cb = cb
+	onb_active = true
+	onb_note = ""
+	_onb_go("welcome")
+
+
+func open_name_pick(cb: Callable) -> void:
+	onb_cb = cb
+	onb_active = true
+	_onb_go("name")
+
+
+func _onb_go(step: String) -> void:
+	onb_step = step
+	if onb_timer == null:
+		onb_timer = Timer.new()
+		onb_timer.wait_time = 1.0
+		onb_timer.timeout.connect(_onb_watch)
+		add_child(onb_timer)
+	if onb_timer.is_stopped():
+		onb_timer.start()
+	match step:
+		"welcome":
+			_welcome_render()
+		"wait":
+			_wait_render()
+		"login":
+			_login_render()
+		"name":
+			_name_render()
+
+
+# alguma janela (prêmio, aviso...) fechou a nossa: abre de novo quando a tela estiver livre
+func _onb_watch() -> void:
+	if not onb_active:
+		onb_timer.stop()
+		return
+	if has_modal() or game.st != game.St.MENU or (truco_node != null and is_instance_valid(truco_node)):
+		return
+	if game.splash_node != null and is_instance_valid(game.splash_node):
+		return
+	_onb_go(onb_step)
+
+
+func _welcome_render() -> void:
+	var vb := _modal_box("BEM-VINDO AO SINUCOU!")
+	(vb.get_child(0) as Label).add_theme_color_override("font_color", Color("f4c542"))
+	var t := mk_lbl("Conecte sua conta Google: suas moedas, itens e nível ficam guardados\ne você nunca perde nada, nem se trocar de celular.", 20, Color(1, 1, 1, 0.9), 2)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+	var t2 := mk_lbl("Já jogava em outro celular? Escolha o mesmo Google e sua conta volta.", 17, Color("8dffb0"), 2)
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t2)
+	if onb_note != "":
+		var nl := mk_lbl(onb_note, 17, Color("ffb36b"), 2)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(nl)
+	var gb := mk_btn("G    CONTINUAR COM GOOGLE", 500, 70, Color("4285f4"), 25)
+	gb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	gb.pressed.connect(func():
+		onb_note = ""
+		game.net.send_glink("auto")
+		_onb_go("wait"))
+	vb.add_child(gb)
+	var sk := mk_btn("AGORA NÃO", 240, 48, GRAY, 18)
+	sk.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	sk.pressed.connect(_onb_after_google)
+	vb.add_child(sk)
+	vb.add_child(mk_lbl("Dá para conectar depois em AJUSTES.", 14, Color(1, 1, 1, 0.45), 2))
+
+
+func _wait_render() -> void:
+	var vb := _modal_box("CONECTANDO COM O GOOGLE...")
+	var t := mk_lbl("Escolha sua conta Google na janela que abriu e depois volte para o jogo.", 19, Color(1, 1, 1, 0.85), 2)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+	var dots := Control.new()
+	dots.custom_minimum_size = Vector2(200, 40)
+	dots.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	dots.draw.connect(func():
+		var tt := Time.get_ticks_msec() / 1000.0
+		for i in 3:
+			var a := 0.35 + 0.65 * maxf(0.0, sin(tt * 4.0 - i * 0.7))
+			dots.draw_circle(Vector2(70 + i * 30, 20), 8, Color(0.36, 0.66, 1.0, a))
+		dots.queue_redraw())
+	vb.add_child(dots)
+	var bk := mk_btn("VOLTAR", 220, 50, GRAY, 20)
+	bk.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bk.pressed.connect(func():
+		game.net.g_busy = false
+		_onb_go("welcome"))
+	vb.add_child(bk)
+
+
+# resposta do Google durante as boas-vindas
+func onb_glink(st: String, m: Dictionary) -> void:
+	if not onb_active:
+		return
+	onb_gname = str(m.get("gname", onb_gname))
+	match st:
+		"linked":
+			say("Google conectado ✓  " + str(m.get("msg", "")), 4.0)
+			game.save["onb_done"] = true
+			game.write_save()
+			_onb_after_google()
+		"login":
+			if str(m.get("code", "")) == game.my_code():
+				_onb_after_google()
+				return
+			onb_login = m
+			_onb_go("login")
+		_:
+			onb_note = str(m.get("msg", "Não deu certo, tente de novo."))
+			if onb_step == "wait" or onb_step == "welcome":
+				_onb_go("welcome")
+
+
+# esse Google já tem uma conta: entrar nela (traz moedas, itens e nível) ou seguir com a conta nova
+func _login_render() -> void:
+	var m := onb_login
+	var vb := _modal_box("ACHAMOS SUA CONTA!")
+	(vb.get_child(0) as Label).add_theme_color_override("font_color", Color("7dffa8"))
+	var sv = m.get("save", {})
+	var coins := int(float((sv as Dictionary).get("coins", 0))) if sv is Dictionary else 0
+	var ed = m.get("eco", null)
+	if ed is Dictionary:
+		coins = int(float(ed.get("coins", coins)))
+	var nm := str(m.get("name", ""))
+	var t := mk_lbl("Esse Google já tem uma conta do Sinucou%s com %s moedas.\nQuer entrar nela? Suas moedas, itens e nível voltam." % [(" (" + nm + ")") if nm != "" else "", _milhar(coins)], 20, Color(1, 1, 1, 0.9), 2)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+	var eb := mk_btn("ENTRAR NA MINHA CONTA", 460, 66, GREEN, 24)
+	eb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	eb.pressed.connect(func():
+		game.save["onb_done"] = true
+		var cd := str(m.get("code", ""))
+		close_modal()
+		game.apply_recovered(cd, str(m.get("tok", "")), sv if sv is Dictionary else {}, m.get("eco", null))
+		game.save["onb_done"] = true
+		game.write_save()
+		refresh_top()
+		say("Pronto! Você entrou na sua conta.", 4.0)
+		_onb_after_google())
+	vb.add_child(eb)
+	var nb := mk_btn("COMEÇAR UMA CONTA NOVA", 360, 50, GRAY, 18)
+	nb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	nb.pressed.connect(_onb_after_google)
+	vb.add_child(nb)
+
+
+func _onb_after_google() -> void:
+	game.save["onb_done"] = true
+	game.write_save()
+	if game.needs_name():
+		_onb_go("name")
+	else:
+		_onb_finish()
+
+
+# escolher o nome (obrigatório: ninguém fica como "Jogador")
+func _name_render() -> void:
+	var vb := _modal_box("ESCOLHA SEU NOME")
+	(vb.get_child(0) as Label).add_theme_color_override("font_color", Color("f4c542"))
+	# janela no alto da tela: o teclado do celular não cobre o campo
+	var cc: Control = modal_layer.get_child(modal_layer.get_child_count() - 1)
+	cc.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	cc.offset_top = 16
+	cc.offset_bottom = 380
+	var t := mk_lbl("É assim que os outros jogadores vão te ver no online, no ranking e nos amigos.", 18, Color(1, 1, 1, 0.85), 2)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(row)
+	name_edit_onb = _edit("Seu nome (3 a 15 letras)", false, 15)
+	name_edit_onb.custom_minimum_size = Vector2(380, 60)
+	name_edit_onb.add_theme_font_size_override("font_size", 26)
+	var pre := ""
+	var cur := str(game.save.get("name", "")).strip_edges()
+	if cur != "" and cur.to_lower() != "jogador":
+		pre = cur
+	elif onb_gname != "":
+		var rx := RegEx.new()
+		rx.compile("[^\\p{L}\\p{N} _.\\-]")
+		pre = game.name_tidy(rx.sub(onb_gname, "", true)).left(15)
+	name_edit_onb.text = pre
+	name_edit_onb.text_submitted.connect(func(_t): _name_confirm())
+	row.add_child(name_edit_onb)
+	var ok := mk_btn("CONFIRMAR", 200, 60, GREEN, 22)
+	ok.pressed.connect(_name_confirm)
+	row.add_child(ok)
+	name_err_lbl = mk_lbl("", 17, Color("ff8a7a"), 2)
+	vb.add_child(name_err_lbl)
+
+
+func _name_confirm() -> void:
+	if name_edit_onb == null or not is_instance_valid(name_edit_onb):
+		return
+	var n: String = game.name_tidy(name_edit_onb.text)
+	var why: String = game.name_problem(n)
+	if why != "":
+		name_err_lbl.text = why
+		game.play("lose", 0.4)
+		return
+	game.save["name"] = n
+	game.write_save()
+	if game.net != null:
+		game.net.send_hello()
+	DisplayServer.virtual_keyboard_hide()
+	refresh_top()
+	say("Prazer, %s! Bom jogo!" % n, 3.0)
+	_onb_finish()
+
+
+func _onb_finish() -> void:
+	onb_active = false
+	onb_step = ""
+	if onb_timer != null:
+		onb_timer.stop()
+	game.save["onb_done"] = true
+	game.write_save()
+	close_modal()
+	var cb := onb_cb
+	onb_cb = Callable()
+	if cb.is_valid():
+		cb.call_deferred()

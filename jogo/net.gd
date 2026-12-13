@@ -178,7 +178,7 @@ func connect_server() -> void:
 
 func send_hello() -> void:
 	if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
-		ws.send_text(JSON.stringify({"t": "hello", "code": game.my_code(), "name": game.my_name(), "coins": int(game.save.coins), "felt": game.my_felt_tag(), "wfx": game.my_wfx(), "blk": game.safety.blocked_codes() if game.safety != null else [], "sig": app_sig(), "store": OS.has_feature("store"), "rule": str(game.save.get("rule", "classic"))}))
+		ws.send_text(JSON.stringify({"t": "hello", "code": game.my_code(), "name": game.my_name(), "coins": int(game.save.coins), "felt": game.my_felt_tag(), "wfx": game.my_wfx(), "blk": game.safety.blocked_codes() if game.safety != null else [], "sig": app_sig(), "store": OS.has_feature("store"), "rule": str(game.save.get("rule", "classic")), "feat": 146}))
 
 
 func world_send(d: Dictionary) -> void:
@@ -382,7 +382,7 @@ func send_cheat(code: String, why: String) -> void:
 
 func send_glink(mode: String) -> void:
 	connect_server()
-	if mode == "link":
+	if mode == "link" or mode == "auto":
 		send_csave()
 	glink_n = ""
 	g_native_mode = mode
@@ -425,7 +425,10 @@ func _g_watch(delta: float) -> void:
 			g_busy = false
 			g_pending = {}
 			if game.ui != null:
-				game.ui.say("O Google não respondeu. Confira a internet e tente de novo.", 5.0)
+				if game.ui.onb_active:
+					game.ui.onb_glink("cancel", {"msg": "O Google não respondeu. Confira a internet e tente de novo."})
+				else:
+					game.ui.say("O Google não respondeu. Confira a internet e tente de novo.", 5.0)
 
 
 func _g_native_ok(id_token: String, _email: String) -> void:
@@ -442,7 +445,10 @@ func _g_native_fail(kind: String, detail: String) -> void:
 	if kind == "cancelado" and (dl.find("user") >= 0 or dl.find("usuário") >= 0) and dl.find("[16]") < 0 and dl.find("reauth") < 0:
 		g_busy = false
 		if game.ui != null:
-			game.ui.say("Login com Google cancelado.")
+			if game.ui.onb_active:
+				game.ui.onb_glink("cancel", {"msg": "Login com Google cancelado."})
+			else:
+				game.ui.say("Login com Google cancelado.")
 		return
 	# não deu na janelinha: tenta pelo navegador (e mostra o motivo, para sabermos o que foi)
 	g_native_ok = false
@@ -481,6 +487,11 @@ func _glink_result(m: Dictionary) -> void:
 	glink_n = ""
 	var ui = game.ui
 	if ui == null:
+		return
+	if st == "linked":
+		g_mail = str(m.get("msg", ""))
+	if ui.onb_active:
+		ui.onb_glink(st, m)
 		return
 	match st:
 		"linked":
@@ -565,7 +576,7 @@ func _world_poll(delta: float) -> void:
 	var stt := ws.get_ready_state()
 	if stt == WebSocketPeer.STATE_OPEN and not hello_sent:
 		hello_sent = true
-		ws.send_text(JSON.stringify({"t": "hello", "code": game.my_code(), "name": game.my_name(), "coins": int(game.save.coins), "felt": game.my_felt_tag(), "wfx": game.my_wfx(), "blk": game.safety.blocked_codes() if game.safety != null else [], "sig": app_sig(), "store": OS.has_feature("store"), "rule": str(game.save.get("rule", "classic"))}))
+		ws.send_text(JSON.stringify({"t": "hello", "code": game.my_code(), "name": game.my_name(), "coins": int(game.save.coins), "felt": game.my_felt_tag(), "wfx": game.my_wfx(), "blk": game.safety.blocked_codes() if game.safety != null else [], "sig": app_sig(), "store": OS.has_feature("store"), "rule": str(game.save.get("rule", "classic")), "feat": 146}))
 	if stt == WebSocketPeer.STATE_CONNECTING:
 		world_t += delta
 	cloud_tick(delta)
@@ -625,6 +636,8 @@ func _world_msg(m: Dictionary) -> void:
 			send_eco()
 			send_csave()
 			world_send({"t": "glink_info"})
+			world_send({"t": "push_pref", "rem": bool(game.save.get("push_rem", true))})
+			world_send({"t": "ref_info"})
 			if game.ui != null and m.has("app"):
 				game.ui.check_update(m.app)
 			# reenvia pedidos de amizade pendentes (o servidor não guarda nada)
@@ -846,6 +859,21 @@ func _world_msg(m: Dictionary) -> void:
 			game.rk_update(m)
 		"season_prize":
 			game.season_prize(m)
+		"ref_prize":
+			game.ref_prize(m)
+		"ref_info":
+			if str(m.get("by", "")) != "":
+				game.save["ref_by"] = str(m.by)
+				if int(m.get("plays", 0)) >= int(m.get("need", 3)):
+					game.save["ref_done"] = true
+			if game.ui != null:
+				game.ui.ref_info(m)
+		"ref_r":
+			if bool(m.get("ok", false)):
+				game.save["ref_by"] = str(m.get("code", ""))
+				game.write_save()
+			if game.ui != null:
+				game.ui.ref_result(m)
 		"prof":
 			if game.ui != null:
 				game.ui.profile_remote(m)

@@ -97,6 +97,9 @@ public class SinucouGoogle extends GodotPlugin {
                     NotificationChannel ch = new NotificationChannel("sinucou", "Convites e mensagens", NotificationManager.IMPORTANCE_HIGH);
                     ch.setDescription("Convites para jogar, mensagens e presentes dos amigos");
                     nm.createNotificationChannel(ch);
+                    NotificationChannel av = new NotificationChannel("avisos", "Lembretes e eventos", NotificationManager.IMPORTANCE_DEFAULT);
+                    av.setDescription("Roleta liberada, missões e eventos (no máximo 1 por dia)");
+                    nm.createNotificationChannel(av);
                 }
                 if (Build.VERSION.SDK_INT >= 33 && act.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
                     act.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7201);

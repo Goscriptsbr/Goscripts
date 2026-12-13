@@ -215,6 +215,15 @@ function ecoApply(code, eco, tx) {
       delete pl.gin[gid];
       saveSoon();
       gc = 0; // não conta no limite do dia
+    } else if (why === "ref") {
+      // prêmio do CONVIDE E GANHE: só até o que o servidor guardou para esta pessoa
+      const pl = players.get(code);
+      const r = pl && pl.ref;
+      if (!r || (r.cc || 0) + gc > (r.tc || 0) || (r.cg || 0) + gg > (r.tg || 0)) return false;
+      r.cc = (r.cc || 0) + gc;
+      r.cg = (r.cg || 0) + gg;
+      saveSoon();
+      gc = 0; gg = 0; // não conta no limite do dia
     } else if (why === "tour") {
       const pz = tourPrize.get(code) || 0;
       if (gc > pz || gg > 0) return false;
@@ -611,6 +620,33 @@ async function gHandle(n, cred) {
   const j = await gVerify(cred);
   if (!j) return { ok: false, msg: "Não consegui confirmar sua conta Google. Tente de novo." };
   const sub = String(j.sub), mail = gMask(j.email);
+  const gname = String(j.given_name || String(j.name || "").split(" ")[0] || "").slice(0, 15);
+  if (g.mode === "auto") {
+    const other = gIndex.get(sub);
+    if (other && other !== g.code) {
+      const row = await getSave(other);
+      if (row) {
+        g.st = "login"; g.msg = mail;
+        g.res = { code: other, tok: row.tok, save: row.save, eco: row.eco || null, name: (players.get(other) || {}).name || "", gname };
+        console.log("google auto -> login: " + other);
+        return { ok: true, msg: "Achei sua conta! Volte para o jogo para entrar." };
+      }
+    }
+    // conta nova (ou já é esta): liga o Google a este celular; se o save ainda não chegou ao servidor, cria
+    const ok = await withLock(g.code, async () => {
+      const row = await getSave(g.code);
+      if (row === undefined) return false;
+      if (row && row.tok && row.tok !== g.tok) return false;
+      if (row && row.gsub && row.gsub !== sub) gIndex.delete(row.gsub);
+      if (!(await putSave(g.code, row ? { gsub: sub, gmail: mail } : { tok: g.tok, gsub: sub, gmail: mail }))) return false;
+      gIndex.set(sub, g.code);
+      return true;
+    });
+    if (!ok) { g.st = "fail"; g.msg = "Não deu para conectar agora. Tente de novo em instantes."; return { ok: false, msg: g.msg }; }
+    g.st = "linked"; g.msg = mail; g.res = { gname };
+    console.log("google auto -> ligado: " + g.code);
+    return { ok: true, msg: "Pronto! Sua conta do Sinucou agora está ligada ao Google " + mail + ". Pode voltar para o jogo." };
+  }
   if (g.mode === "link") {
     const other = gIndex.get(sub);
     if (other && other !== g.code) { g.st = "fail"; g.msg = "Essa conta Google já está ligada a outro jogador (" + other + ")."; return { ok: false, msg: g.msg }; }
@@ -623,7 +659,7 @@ async function gHandle(n, cred) {
       return true;
     });
     if (!ok) { g.st = "fail"; g.msg = "Não deu para ligar a conta agora. Tente de novo."; return { ok: false, msg: g.msg }; }
-    g.st = "linked"; g.msg = mail;
+    g.st = "linked"; g.msg = mail; g.res = { gname };
     console.log("google ligado: " + g.code);
     return { ok: true, msg: "Pronto! Sua conta do Sinucou agora está ligada ao Google " + mail + ". Pode voltar para o jogo." };
   }
@@ -633,7 +669,7 @@ async function gHandle(n, cred) {
   const row = await getSave(code);
   if (!row) { g.st = "fail"; g.msg = "Não achei os dados dessa conta."; return { ok: false, msg: g.msg }; }
   g.st = "login"; g.msg = mail;
-  g.res = { code, tok: row.tok, save: row.save, eco: row.eco || null, name: (players.get(code) || {}).name || "" };
+  g.res = { code, tok: row.tok, save: row.save, eco: row.eco || null, name: (players.get(code) || {}).name || "", gname };
   console.log("google login: " + code);
   return { ok: true, msg: "Achei sua conta! Volte para o jogo para entrar." };
 }
@@ -737,6 +773,29 @@ function pushDiag(from, msg) {
   console.log("push: " + msg);
   if (from === OWNER_CODE) { const oc = clients.get(OWNER_CODE); if (oc) sendJ(oc, { t: "toast", msg: "[notificação] " + msg }); }
 }
+// manda de fato a notificação para o celular do jogador (canal "sinucou" = convites; "avisos" = lembretes e eventos)
+function pushSend(pl, kind, title, text, from, data, channel) {
+  const token = pl.push;
+  const who = pl.name || "?";
+  fcmAccess((at) => {
+    if (!at) return pushDiag(from, "não consegui o acesso do Firebase");
+    const msg = { message: { token, notification: { title: String(title).slice(0, 80), body: String(text).slice(0, 160) },
+      android: { priority: channel === "avisos" ? "NORMAL" : "HIGH", notification: { channel_id: channel || "sinucou", sound: "default", tag: kind + (from || "") } },
+      data: Object.assign({ kind, sender: from || "" }, data || {}) } };
+    const body = JSON.stringify(msg);
+    const rq = https.request({ host: "fcm.googleapis.com", path: "/v1/projects/" + FCM_SA.project_id + "/messages:send", method: "POST", headers: { Authorization: "Bearer " + at, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } }, (r) => {
+      let b = ""; r.setEncoding("utf8");
+      r.on("data", (d) => { b += d; });
+      r.on("end", () => {
+        if (r.statusCode === 200) pushDiag(from, "enviada para " + who + " (" + kind + ")");
+        else pushDiag(from, "Firebase recusou (" + r.statusCode + "): " + b.slice(0, 120));
+        if (r.statusCode === 404 || /UNREGISTERED|registration token/i.test(b)) { if (pl.push === token) { delete pl.push; saveSoon(); } }
+      });
+    });
+    rq.on("error", () => {});
+    rq.end(body);
+  });
+}
 function pushTo(code, kind, title, text, from, data) {
   const who = ((players.get(code) || {}).name || code);
   if (!FCM_SA) { pushDiag(from, "servidor sem chave do Firebase"); return false; }
@@ -752,33 +811,147 @@ function pushTo(code, kind, title, text, from, data) {
   if (now - (pushRate.get(rk) || 0) < win) { if (win === 20000) pushDiag(from, "espera 20s entre notificações iguais"); return false; }
   pushRate.set(rk, now);
   if (pushRate.size > 20000) pushRate.clear();
-  const token = pl.push;
-  fcmAccess((at) => {
-    if (!at) return pushDiag(from, "não consegui o acesso do Firebase");
-    const msg = { message: { token, notification: { title: String(title).slice(0, 80), body: String(text).slice(0, 160) },
-      android: { priority: "HIGH", notification: { channel_id: "sinucou", sound: "default", tag: kind + (from || "") } },
-      data: Object.assign({ kind, sender: from || "" }, data || {}) } };
-    const body = JSON.stringify(msg);
-    const rq = https.request({ host: "fcm.googleapis.com", path: "/v1/projects/" + FCM_SA.project_id + "/messages:send", method: "POST", headers: { Authorization: "Bearer " + at, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } }, (r) => {
-      let b = ""; r.setEncoding("utf8");
-      r.on("data", (d) => { b += d; });
-      r.on("end", () => {
-        if (r.statusCode === 200) pushDiag(from, "enviada para " + who + " (" + kind + ")");
-        else pushDiag(from, "Firebase recusou (" + r.statusCode + "): " + b.slice(0, 120));
-        if (r.statusCode === 404 || /UNREGISTERED|registration token/i.test(b)) { if (pl.push === token) { delete pl.push; saveSoon(); } }
-      });
-    });
-    rq.on("error", () => {});
-    rq.end(body);
-  });
+  pushSend(pl, kind, title, text, from, data, "sinucou");
   return true;
 }
 // convite para quem estava offline: chega quando ele abrir o jogo (até 3 minutos)
 const pendingInv = new Map(); // code -> { from, msg, at }
 
+// ------------------------------------------------------------ lembretes automáticos (quem parou de abrir o jogo)
+// No máximo 1 por dia, entre 19h e 21h (Brasília), só para quem ficou 1, 2, 3, 5, 7, 10 ou 14 dias sem abrir.
+// Depois de 14 dias para de mandar. Vão no canal "avisos" (Lembretes e eventos): dá para desligar no Android
+// ou nos Ajustes do jogo ("Lembretes no celular").
+const REM_DAYS = [1, 2, 3, 5, 7, 10, 14];
+const EVENT_END = "2027-01-06"; // fim do evento de Natal (igual ao jogo)
+function dayNumBR(ms) { return Math.floor((ms - 3 * 3600 * 1000) / 86400000); }
+function remText(d, pl) {
+  const natal = dayBR() <= EVENT_END;
+  const novo = (pl.feat || 0) >= 146; // versão com missões de Natal e convite com prêmio
+  if (d === 1) return ["🎡 Sua roleta está liberada!", "Gire agora e ganhe moedas. As missões de hoje também já estão prontas."];
+  if (d === 2) return natal && novo ? ["🎄 Missões de Natal", "Complete as missões de Natal e ganhe o Baralho Noel exclusivo. Só até 6 de janeiro!"]
+    : ["🎱 Bora uma sinuca?", "Suas missões do dia estão esperando. Ganhe moedas contra a máquina ou online."];
+  if (d === 3) return ["🃏 Truco na mesa!", "Peça TRUCO, grite SEIS e ganhe moedas nas missões de hoje."];
+  if (d === 5) return natal ? ["🎄 Natal Mágico no Sinucou", "Itens de Natal por tempo limitado. Só até 6 de janeiro!"]
+    : ["🏆 O ranking está correndo", "Jogue online, suba de liga e ganhe prêmios no fim da temporada."];
+  if (d === 7) return ["🎱 Sentimos sua falta!", "Sua roleta e suas missões estão te esperando no Sinucou."];
+  if (d === 10) return novo ? ["🎁 Chame um amigo", "Convide um amigo pro Sinucou: vocês dois ganham moedas e grana."]
+    : ["🏆 O ranking está correndo", "Jogue online, suba de liga e ganhe prêmios no fim da temporada."];
+  return ["🎱 Uma partidinha?", "Sinuca e truco te esperando. Sua roleta diária está liberada!"];
+}
+function remindTick() {
+  if (!FCM_SA || !sbReady) return;
+  const now = Date.now();
+  const h = new Date(now - 3 * 3600 * 1000).getUTCHours();
+  if (h < 19 || h >= 21) return;
+  const today = dayBR(), tn = dayNumBR(now);
+  let sent = 0;
+  for (const [code, pl] of players) {
+    if (sent >= 400) break; // o resto vai nas próximas voltas (a cada 10 min)
+    if (!pl || !pl.push || pl.noRem || pl.remDay === today || !pl.seen) continue;
+    const c = clients.get(code);
+    if (c && !c.bg) continue;
+    if (now - pl.seen < 20 * 3600 * 1000) continue;
+    const d = tn - dayNumBR(pl.seen);
+    if (!REM_DAYS.includes(d)) continue;
+    const [title, body] = remText(d, pl);
+    pl.remDay = today;
+    pushSend(pl, "rem", title, body, "", { d: String(d) }, "avisos");
+    sent++;
+  }
+  if (sent) { saveSoon(); console.log("lembretes: " + sent + " enviados"); }
+}
+setInterval(remindTick, 10 * 60 * 1000);
+setTimeout(remindTick, 60 * 1000);
+
+// ------------------------------------------------------------ CONVIDE E GANHE
+// Quem é novo (até 7 dias de jogo) põe o código de um amigo: ganha um prêmio na hora. Quando ele joga
+// 3 partidas, quem convidou ganha o prêmio dele (no máximo 10 amigos premiados por pessoa).
+// Os prêmios ficam guardados aqui (pl.ref.tc/tg = total ganho, cc/cg = já resgatado pelo celular),
+// e o celular resgata pela fila de moedas com motivo "ref" (o servidor confere o saldo de convite).
+const REF_NEW = { c: 1500, g: 10 };
+const REF_INV = { c: 3000, g: 25 };
+const REF_MAX = 10, REF_PLAYS = 3, REF_DAYS = 7;
+function milhar(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
+function refOf(pl) { return pl.ref || (pl.ref = { tc: 0, tg: 0, cc: 0, cg: 0 }); }
+function refPrizeMsg(r) { return { t: "ref_prize", c: r.tc || 0, g: r.tg || 0, why: (r.why || []).slice(-3) }; }
+function refGive(code, c, g, why) {
+  const pl = players.get(code);
+  if (!pl) return;
+  const r = refOf(pl);
+  r.tc = (r.tc || 0) + c;
+  r.tg = (r.tg || 0) + g;
+  r.why = (r.why || []).concat([why]).slice(-5);
+  saveSoon();
+  const cl = clients.get(code);
+  if (cl) sendJ(cl, refPrizeMsg(r));
+}
+function refCanUse(pl, code) {
+  const r = pl.ref || {};
+  return !r.by && !!pl.first && Date.now() - pl.first < REF_DAYS * 86400000;
+}
+function refInfo(code) {
+  const pl = players.get(code) || {};
+  const r = pl.ref || {};
+  const left = pl.first ? Math.max(0, Math.ceil((pl.first + REF_DAYS * 86400000 - Date.now()) / 86400000)) : 0;
+  return { t: "ref_info", by: r.by || "", byName: r.by ? ((players.get(r.by) || {}).name || r.by) : "", plays: r.plays || 0, need: REF_PLAYS,
+    joined: r.joined || 0, n: r.n || 0, max: REF_MAX, canUse: refCanUse(pl, code), daysLeft: left,
+    pn: REF_NEW, pi: REF_INV, tc: r.tc || 0, tg: r.tg || 0 };
+}
+function refNotify(code, title, text, from) {
+  const cl = clients.get(code);
+  if (cl && !cl.bg) sendJ(cl, { t: "toast", msg: text });
+  else pushTo(code, "ref", title, text, from);
+}
+function refMsg(c, m) {
+  const me = c.code && players.get(c.code);
+  if (!me) return;
+  if (m.t === "ref_info") return sendJ(c, refInfo(c.code));
+  if (m.t === "ref_use") {
+    const code = String(m.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    const fail = (msg) => sendJ(c, { t: "ref_r", ok: false, msg });
+    const r = refOf(me);
+    if (r.by) return fail("Você já usou um código de convite.");
+    if (!refCanUse(me, c.code)) return fail("O código de convite só vale nos primeiros 7 dias de jogo.");
+    if (code === c.code) return fail("Esse é o seu próprio código. Mande ele para um amigo!");
+    const inv = players.get(code);
+    if (!/^[A-Z0-9]{4,8}$/.test(code) || !inv) return fail("Código não encontrado. Confira com seu amigo.");
+    if (inv.ref && inv.ref.by === c.code) return fail("Vocês não podem usar o código um do outro.");
+    r.by = code; r.plays = 0;
+    const ir = refOf(inv);
+    ir.joined = (ir.joined || 0) + 1;
+    refGive(c.code, REF_NEW.c, REF_NEW.g, "Convite de " + (inv.name || code));
+    sendJ(c, { t: "ref_r", ok: true, name: inv.name || code, code });
+    sendJ(c, refInfo(c.code));
+    refNotify(code, "🎁 " + (me.name || "Um amigo") + " entrou com seu código!", "Quando " + (me.name || "ele") + " jogar " + REF_PLAYS + " partidas, você ganha " + milhar(REF_INV.c) + " moedas e " + REF_INV.g + " de grana.", c.code);
+    saveSoon();
+    return;
+  }
+  if (m.t === "ref_play") {
+    const r = me.ref;
+    if (!r || !r.by || (r.plays || 0) >= REF_PLAYS) return;
+    const now = Date.now();
+    if (now - (r.lp || 0) < 60000) return; // uma partida de verdade leva mais de 1 minuto
+    r.lp = now;
+    r.plays = (r.plays || 0) + 1;
+    if (r.plays >= REF_PLAYS) {
+      const inv = players.get(r.by);
+      if (inv) {
+        const ir = refOf(inv);
+        if ((ir.n || 0) < REF_MAX) {
+          ir.n = (ir.n || 0) + 1;
+          refGive(r.by, REF_INV.c, REF_INV.g, me.name || c.code);
+          refNotify(r.by, "🎁 Prêmio de convite!", (me.name || "Seu amigo") + " jogou " + REF_PLAYS + " partidas: você ganhou " + milhar(REF_INV.c) + " moedas e " + REF_INV.g + " de grana!", c.code);
+        }
+      }
+    }
+    saveSoon();
+  }
+}
+
 function remember(c) {
   if (!c.code) return;
   const old = players.get(c.code) || {};
+  if (!players.has(c.code) && sbReady) old.first = Date.now();
   players.set(c.code, Object.assign(old, { name: c.name, seen: Date.now() }));
   if (players.size > 100000) { // limpa os mais antigos
     const old = [...players].sort((a, b) => a[1].seen - b[1].seen).slice(0, 10000);
@@ -904,6 +1077,8 @@ function onMsg(c, op, payload) {
         if (rm) sendJ(c, rm);
         const pe = players.get(code);
         if (pe.rkPrize) sendJ(c, Object.assign({ t: "season_prize" }, pe.rkPrize));
+        if (m.feat) pe.feat = Number(m.feat) || 0;
+        if (pe.ref && ((pe.ref.tc || 0) > (pe.ref.cc || 0) || (pe.ref.tg || 0) > (pe.ref.cg || 0))) sendJ(c, refPrizeMsg(pe.ref));
       }
       const pi = pendingInv.get(code);
       if (pi) {
@@ -962,9 +1137,9 @@ function onMsg(c, op, payload) {
       break;
     }
     case "glink_start": { // ligar (link) ou entrar (login) com a conta Google
-      const mode = m.mode === "login" ? "login" : "link";
+      const mode = m.mode === "login" ? "login" : (m.mode === "auto" ? "auto" : "link");
       if (!GCLIENT) return sendJ(c, { t: "glink_r", st: "fail", msg: "Login com Google ainda não está ativado no servidor." });
-      if (mode === "link" && (!c.code || typeof m.tok !== "string" || m.tok.length < 16)) return;
+      if (mode !== "login" && (!c.code || typeof m.tok !== "string" || m.tok.length < 16)) return sendJ(c, { t: "glink_r", st: "fail", msg: "Conectando ao servidor... tente de novo em instantes." });
       (async () => {
         if (mode === "link") {
           const row = await getSave(c.code);
@@ -977,9 +1152,9 @@ function onMsg(c, op, payload) {
       break;
     }
     case "glink_token": { // login nativo do Android: o celular já manda o token do Google
-      const mode = m.mode === "login" ? "login" : "link";
+      const mode = m.mode === "login" ? "login" : (m.mode === "auto" ? "auto" : "link");
       if (!GCLIENT) return sendJ(c, { t: "glink_r", st: "fail", msg: "Login com Google ainda não está ativado no servidor." });
-      if (mode === "link" && (!c.code || typeof m.tok !== "string" || m.tok.length < 16)) return;
+      if (mode !== "login" && (!c.code || typeof m.tok !== "string" || m.tok.length < 16)) return sendJ(c, { t: "glink_r", st: "fail", msg: "Conectando ao servidor... tente de novo em instantes." });
       (async () => {
         if (mode === "link") {
           const row = await getSave(c.code);
@@ -1379,6 +1554,12 @@ function onMsg(c, op, payload) {
       if (pl && tk.length > 20 && pl.push !== tk) { pl.push = tk; saveSoon(); console.log("push: celular registrado " + c.code); }
       break;
     }
+    case "push_pref": { // "Lembretes no celular" (Ajustes)
+      const pl = c.code && players.get(c.code);
+      if (pl) { const off = m.rem === false; if (!!pl.noRem !== off) { if (off) pl.noRem = true; else delete pl.noRem; saveSoon(); } }
+      break;
+    }
+    case "ref_info": case "ref_use": case "ref_play": refMsg(c, m); break;
     case "push_err": console.log("push: " + (c.code || "?") + " não conseguiu o token do Firebase: " + String(m.why || "").slice(0, 200)); break;
     case "bg": c.bg = !!m.on; if (c.code === OWNER_CODE || [...clients.values()].length < 400) console.log("push: " + c.code + (c.bg ? " minimizou" : " voltou")); break;
     case "ping": sendJ(c, { t: "pong" }); break;
