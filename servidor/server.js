@@ -1070,6 +1070,7 @@ function onMsg(c, op, payload) {
       if (c.modded) cheatFlag(code, c.name, "APK modificado (assinatura " + c.sig.slice(0, 14) + "...)");
       clients.set(code, c);
       remember(c);
+      presenceChanged(code);
       { const pl = players.get(code); if (pl) pl.blk = [...c.blocks].slice(0, 300); }
       sendJ(c, { t: "welcome", code, online: clients.size, app: appVersion() });
       if (players.get(code)) {
@@ -1404,13 +1405,9 @@ function onMsg(c, op, payload) {
       break;
     }
     case "friends": {
-      const list = (m.codes || []).slice(0, 100).map((code) => {
-        const f = clients.get(String(code).toUpperCase());
-        const e = players.get(String(code).toUpperCase());
-        const pa = e && e.prof ? { av: e.prof.av, fr: e.prof.fr } : {};
-        return f ? Object.assign({ code: f.code, name: f.name, online: true, status: f.room ? "jogando" : f.status }, pa) : Object.assign({ code: String(code).toUpperCase(), online: false }, pa);
-      });
-      sendJ(c, { t: "presence", list });
+      const codes = (Array.isArray(m.codes) ? m.codes : []).slice(0, 100).map((x) => String(x).toUpperCase().slice(0, 8));
+      if (c.code) watchSet(c, codes);
+      sendJ(c, { t: "presence", list: presenceList(codes) });
       break;
     }
     case "search": {
@@ -1967,6 +1964,49 @@ function unqueue(c) {
   for (const g of Object.keys(queues)) queues[g] = queues[g].filter((o) => o !== c);
 }
 
+// ------------------------------------------------------------ presença dos amigos em tempo real
+// Quem pede a lista de amigos ("friends") passa a "assistir" esses códigos: quando um deles entra ou sai
+// do jogo, o servidor manda a lista atualizada sozinho (antes só atualizava ao abrir a tela de amigos).
+const watchers = new Map(); // código observado -> Set de códigos que observam
+function presenceList(codes) {
+  return codes.map((code) => {
+    const f = clients.get(code);
+    const e = players.get(code);
+    const pa = e && e.prof ? { av: e.prof.av, fr: e.prof.fr } : {};
+    return f ? Object.assign({ code: f.code, name: f.name, online: true, status: f.room ? "jogando" : f.status }, pa) : Object.assign({ code, online: false }, pa);
+  });
+}
+function watchClear(c) {
+  if (!c.watch) return;
+  for (const x of c.watch) {
+    const st = watchers.get(x);
+    if (st) { st.delete(c.code); if (!st.size) watchers.delete(x); }
+  }
+  c.watch = null;
+}
+function watchSet(c, codes) {
+  watchClear(c);
+  c.watch = new Set(codes);
+  for (const x of c.watch) {
+    let st = watchers.get(x);
+    if (!st) watchers.set(x, (st = new Set()));
+    st.add(c.code);
+  }
+}
+function presenceChanged(code) {
+  const st = watchers.get(code);
+  if (!st) return;
+  for (const w of st) {
+    const wc = clients.get(w);
+    if (!wc || !wc.watch || wc.presT) continue;
+    // espera um pouquinho: junta entradas/saídas seguidas e pega a troca de conexão do mesmo jogador
+    wc.presT = setTimeout(() => {
+      wc.presT = null;
+      if (clients.get(wc.code) === wc && wc.watch) sendJ(wc, { t: "presence", list: presenceList([...wc.watch]) });
+    }, 1500);
+  }
+}
+
 function drop(c) {
   if (c.dropped) return;
   c.dropped = true;
@@ -1975,7 +2015,12 @@ function drop(c) {
   if (!goAway(c)) leaveRoom(c);
   if (c.code) tradeDrop(c);
   if (c.code && clients.get(c.code) === c) remember(c);
-  if (c.code && clients.get(c.code) === c) clients.delete(c.code);
+  if (c.code && clients.get(c.code) === c) {
+    clients.delete(c.code);
+    watchClear(c);
+    presenceChanged(c.code);
+  }
+  if (c.presT) { clearTimeout(c.presT); c.presT = null; }
   try { c.socket.destroy(); } catch (e) {}
 }
 
