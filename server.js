@@ -29,9 +29,11 @@ const SHOP = {
   cadeira: 10, mesa: 15, sofa: 30, planta: 8, luminaria: 12, tapete: 10, cama: 40, tv: 35, estante: 25,
   geladeira: 30, aquario: 60, jukebox: 45, fliperama: 50, trono: 200, banco: 20, barraca: 80,
   refri: 40, flores: 12, arbusto: 10, poste: 25, pinheiro: 30, gramado: 3,
+  moeda1: 1, moeda5: 5, moeda10: 10, moeda20: 20, moeda50: 50, moeda100: 100,
 };
 const ADMIN_IDS = String(process.env.ADMIN_IDS || "").split(",").map((x) => x.trim()).filter(Boolean);
-const LOOK_MAX = { skin: 6, hair: 8, shirt: 8, pants: 6, shoes: 6, face: 6, hair_style: 6, hat: 5, glasses: 3, shirt_style: 4, pants_style: 3 };
+const LOOK_MAX = { body: 2, skin: 6, hair: 14, shirt: 16, pants: 12, shoes: 8, face: 8, makeup: 5, hair_style: 14, hat: 7, glasses: 4, acc: 7, shirt_style: 10, pants_style: 7, shoes_style: 4 };
+const COIN_VALUE = { moeda1: 1, moeda5: 5, moeda10: 10, moeda20: 20, moeda50: 50, moeda100: 100 };
 function cleanLook(L) {
   const o = {};
   for (const k of Object.keys(LOOK_MAX)) o[k] = Math.max(0, Math.min(LOOK_MAX[k] - 1, (L && +L[k]) | 0));
@@ -40,7 +42,7 @@ function cleanLook(L) {
 const USE = { tv: "toggle", luminaria: "toggle", poste: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look" };
 const EMOTES = ["", "wave", "kiss", "jump", "laugh", "dance1", "dance2", "dance3", "dance4"];
 const PRACA_N = 26;
-const VERSION_TXT = "v0.4";
+const VERSION_TXT = "v0.5";
 const OWNER_HASH = "f68d730312fabec3cdf0f6208dccfed2e4f0d91539b76965dec4f78245414af3"; // codigo do dono (so o dono sabe o codigo)
 const ring = (cx, cy) => Math.max(Math.abs(cx), Math.abs(cy));
 const lotPrice = (r) => (r <= 1 ? 2000 : r === 2 ? 1000 : r === 3 ? 500 : 300);
@@ -134,6 +136,8 @@ function lotUpdate(k) {
 function leaveRoom(ws) {
   const p = clients.get(ws);
   if (!p || !p.room) return;
+  const tr = p.id && tradeOf(p.id);
+  if (tr) endTrade(tr, "Alguém saiu do lugar. Troca cancelada.");
   const r = rooms.get(p.room);
   if (r) {
     r.players.delete(ws);
@@ -215,6 +219,47 @@ setTimeout(rulesTick, 5000);
 setInterval(() => {
   for (const [ws, p] of clients) if (p.acc) { p.acc.coins += ONLINE_BONUS; dirty = true; send(ws, me(p)); }
 }, 120000);
+
+// ---------- trocas entre jogadores ----------
+const trades = new Map(); // id da troca -> {a, b, offer: {[pid]: [uid]}, acc: {}, conf: {}}
+let tradeN = 0;
+function sessionOf(pid) { for (const [ws, p] of clients) if (p.id === pid) return { ws, p }; return null; }
+function tradeOf(pid) { for (const t of trades.values()) if (t.a === pid || t.b === pid) return t; return null; }
+function tradeState(t) {
+  for (const pid of [t.a, t.b]) {
+    const s = sessionOf(pid);
+    if (!s) continue;
+    const other = pid === t.a ? t.b : t.a;
+    const accMe = db.accounts[pid], accOt = db.accounts[other];
+    const items = (who, acc) => t.offer[who].map((uid) => acc.inv.find((i) => i.uid === uid)).filter(Boolean);
+    send(s.ws, { t: "trade_state", other: other, otherName: accOt ? accOt.name : "?", mine: items(pid, accMe), theirs: items(other, accOt),
+      myAcc: !!t.acc[pid], theirAcc: !!t.acc[other], stage: t.acc[t.a] && t.acc[t.b] ? "confirm" : "offer", myConf: !!t.conf[pid], theirConf: !!t.conf[other] });
+  }
+}
+function endTrade(t, msg) {
+  trades.delete(t.id);
+  for (const pid of [t.a, t.b]) { const s = sessionOf(pid); if (s) send(s.ws, { t: "trade_close", msg }); }
+}
+function doTrade(t) {
+  const A = db.accounts[t.a], B = db.accounts[t.b];
+  if (!A || !B) return endTrade(t, "Troca cancelada");
+  const take = (acc, uids) => {
+    const out = [];
+    for (const uid of uids) { const i = acc.inv.findIndex((x) => x.uid === uid); if (i < 0) return null; out.push(i); }
+    return out;
+  };
+  const ia = take(A, t.offer[t.a]), ib = take(B, t.offer[t.b]);
+  if (!ia || !ib) return endTrade(t, "Algum item não está mais no inventário. Troca cancelada.");
+  if (B.inv.length - ib.length + ia.length > 500 || A.inv.length - ia.length + ib.length > 500) return endTrade(t, "Inventário cheio");
+  const itemsA = A.inv.filter((x) => t.offer[t.a].includes(x.uid));
+  const itemsB = B.inv.filter((x) => t.offer[t.b].includes(x.uid));
+  A.inv = A.inv.filter((x) => !t.offer[t.a].includes(x.uid)).concat(itemsB);
+  B.inv = B.inv.filter((x) => !t.offer[t.b].includes(x.uid)).concat(itemsA);
+  dirty = true;
+  console.log("troca", A.id, "<->", B.id, itemsA.length, itemsB.length);
+  for (const pid of [t.a, t.b]) { const s = sessionOf(pid); if (s) send(s.ws, me(s.p)); }
+  endTrade(t, "Troca feita!");
+}
 
 // ---------- HTTP + WebSocket ----------
 const server = http.createServer((req, res) => {
@@ -387,6 +432,74 @@ wss.on("connection", (ws) => {
         }
         break;
       }
+      case "trade_req": {
+        const to = String(m.to || "");
+        const s2 = sessionOf(to);
+        if (!s2 || s2.p.room !== p.room || to === p.id) return err("A pessoa precisa estar no mesmo lugar que você");
+        if (tradeOf(p.id) || tradeOf(to)) return err("Alguém já está numa troca");
+        send(s2.ws, { t: "trade_ask", from: p.id, name: a.name });
+        send(ws, { t: "toast", msg: "Pedido de troca enviado…" });
+        break;
+      }
+      case "trade_answer": {
+        const from = String(m.from || "");
+        const s2 = sessionOf(from);
+        if (!s2) return;
+        if (!m.ok) return send(s2.ws, { t: "toast", msg: `${a.name} recusou a troca` });
+        if (tradeOf(p.id) || tradeOf(from)) return err("Alguém já está numa troca");
+        const t = { id: ++tradeN, a: from, b: p.id, offer: { [from]: [], [p.id]: [] }, acc: {}, conf: {} };
+        trades.set(t.id, t);
+        tradeState(t);
+        break;
+      }
+      case "trade_add": case "trade_remove": {
+        const t = tradeOf(p.id);
+        if (!t) return;
+        const uid = String(m.uid || "");
+        const list = t.offer[p.id];
+        if (m.t === "trade_add") {
+          if (list.length >= 30 || list.includes(uid) || !a.inv.some((i) => i.uid === uid)) return;
+          list.push(uid);
+        } else {
+          const i = list.indexOf(uid); if (i >= 0) list.splice(i, 1);
+        }
+        t.acc = {}; t.conf = {};
+        tradeState(t);
+        break;
+      }
+      case "trade_accept": {
+        const t = tradeOf(p.id);
+        if (!t) return;
+        t.acc[p.id] = !!m.on;
+        t.conf = {};
+        tradeState(t);
+        break;
+      }
+      case "trade_confirm": {
+        const t = tradeOf(p.id);
+        if (!t || !(t.acc[t.a] && t.acc[t.b])) return;
+        t.conf[p.id] = true;
+        if (t.conf[t.a] && t.conf[t.b]) doTrade(t); else tradeState(t);
+        break;
+      }
+      case "trade_cancel": {
+        const t = tradeOf(p.id);
+        if (t) endTrade(t, `${a.name} cancelou a troca`);
+        break;
+      }
+      case "redeem": { // troca a moeda-movel do inventario por moedas de verdade
+        const uid = String(m.uid || "");
+        if (tradeOf(p.id) && tradeOf(p.id).offer[p.id].includes(uid)) return err("Esse item está numa troca");
+        const i = a.inv.findIndex((x) => x.uid === uid);
+        if (i < 0 || !COIN_VALUE[a.inv[i].kind]) return;
+        const v = COIN_VALUE[a.inv[i].kind];
+        a.inv.splice(i, 1);
+        a.coins += v;
+        dirty = true;
+        send(ws, me(p));
+        send(ws, { t: "toast", msg: `+${v} moedas no seu saldo` });
+        break;
+      }
       case "search": {
         const q = String(m.q || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
         const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -502,7 +615,8 @@ wss.on("connection", (ws) => {
         let it = L.items.find((i) => i.uid === m.uid);
         if (L.items.some((i) => i.x === x && i.y === y && i !== it)) return err("Já tem um móvel aí");
         if (!it) { // vindo do inventario
-          const idx = a.inv.findIndex((i) => i.kind === m.kind);
+          const tr = tradeOf(p.id);
+          const idx = a.inv.findIndex((i) => i.kind === m.kind && !(tr && tr.offer[p.id].includes(i.uid)));
           if (idx < 0) return err("Você não tem esse móvel");
           if (L.items.length >= 200) return err("Limite de móveis do lugar");
           const inv = a.inv.splice(idx, 1)[0];
@@ -530,7 +644,12 @@ wss.on("connection", (ws) => {
     }
   });
 
-  ws.on("close", () => { if (p.acc) { p.acc.lastSeen = Date.now(); dirty = true; } leaveRoom(ws); clients.delete(ws); });
+  ws.on("close", () => {
+    if (p.acc) { p.acc.lastSeen = Date.now(); dirty = true; }
+    const t = p.id && tradeOf(p.id);
+    leaveRoom(ws); clients.delete(ws);
+    if (t) endTrade(t, "A outra pessoa saiu. Troca cancelada.");
+  });
   ws.on("error", () => {});
 });
 
