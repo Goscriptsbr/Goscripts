@@ -37,9 +37,11 @@ function cleanLook(L) {
   for (const k of Object.keys(LOOK_MAX)) o[k] = Math.max(0, Math.min(LOOK_MAX[k] - 1, (L && +L[k]) | 0));
   return o;
 }
-const USE = { tv: "toggle", luminaria: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look" };
+const USE = { tv: "toggle", luminaria: "toggle", poste: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look" };
 const EMOTES = ["", "wave", "kiss", "jump", "laugh", "dance1", "dance2", "dance3", "dance4"];
 const PRACA_N = 26;
+const VERSION_TXT = "v0.4";
+const OWNER_HASH = "f68d730312fabec3cdf0f6208dccfed2e4f0d91539b76965dec4f78245414af3"; // codigo do dono (so o dono sabe o codigo)
 const ring = (cx, cy) => Math.max(Math.abs(cx), Math.abs(cy));
 const lotPrice = (r) => (r <= 1 ? 2000 : r === 2 ? 1000 : r === 3 ? 500 : 300);
 const lotIptu = (r) => (r <= 1 ? 100 : r === 2 ? 60 : r === 3 ? 30 : 15);
@@ -217,7 +219,7 @@ setInterval(() => {
 // ---------- HTTP + WebSocket ----------
 const server = http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-  res.end(`GoVila online - jogadores: ${clients.size} - lugares: ${Object.keys(db.lots).length} - aneis: ${db.rings}`);
+  res.end(`GoVila online ${VERSION_TXT} - jogadores: ${clients.size} - lugares: ${Object.keys(db.lots).length} - aneis: ${db.rings}`);
 });
 const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 
@@ -253,7 +255,7 @@ wss.on("connection", (ws) => {
         p.id = id; p.acc = acc;
         acc.name = cleanName(m.name);
         acc.look = cleanLook(m.look);
-        if (ADMIN_IDS.includes(id) && acc.coins < 50000) acc.coins = 50000; // conta de teste do dono
+        if ((ADMIN_IDS.includes(id) || acc.owner) && acc.coins < 50000) acc.coins = 50000; // conta de teste do dono
         acc.lastSeen = Date.now();
         const today = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10); // dia em Brasilia
         let bonus = 0;
@@ -328,7 +330,17 @@ wss.on("connection", (ws) => {
         if (!p.room || now - p.lastChat < 700) return;
         p.lastChat = now;
         const raw = String(m.text || "");
-        if (ADMIN_IDS.includes(p.id) && raw.startsWith("/moedas ")) { // comando de teste do dono
+        if (raw.startsWith("/dono ")) { // vira dono (conta de teste) com o codigo secreto
+          if (hash(raw.slice(6).trim()) === OWNER_HASH) {
+            a.owner = true;
+            if (a.coins < 50000) a.coins = 50000;
+            dirty = true;
+            send(ws, me(p));
+            return send(ws, { t: "toast", msg: "Conta de dono ativada: 50.000 moedas!" });
+          }
+          return send(ws, { t: "toast", msg: "Código inválido" });
+        }
+        if ((ADMIN_IDS.includes(p.id) || a.owner) && raw.startsWith("/moedas ")) { // comando de teste do dono
           a.coins = Math.max(0, Math.min(10000000, parseInt(raw.slice(8)) || 0));
           dirty = true;
           send(ws, me(p));
