@@ -212,6 +212,7 @@ func margin(c: Control, m: int) -> MarginContainer:
 
 func build() -> void:
 	layer = 10
+	get_tree().node_added.connect(_track_scroll)
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4571,36 +4572,117 @@ var _synth_release := false
 var _last_input_ms := 0
 
 
+# Rolagem com o dedo em QUALQUER lista do jogo (missões, janelas, loja, amigos, passe...): o Godot só rola
+# quando o dedo começa num espaço vazio; em cima de um botão/cartão a lista não mexia. Aqui, ao encostar,
+# guardamos as listas debaixo do dedo; quando o dedo anda mais de 14 px, a lista certa (a de dentro primeiro,
+# na direção do movimento) rola e o botão que foi tocado é solto sem disparar.
+var _scrolls: Array = []
+var _drag_cands: Array = []
+var _drag_acc := Vector2.ZERO
+var _drag_sv: ScrollContainer
+var _drag_vert := true
+
+
+func _track_scroll(n: Node) -> void:
+	if n is ScrollContainer:
+		_scrolls.append(weakref(n))
+
+
+func _scroll_layer(c: Control) -> int:
+	var cl := c.get_canvas_layer_node()
+	return cl.layer if cl != null else 0
+
+
+func _scrolls_at(pos: Vector2) -> Array:
+	var out: Array = []
+	var alive: Array = []
+	var only_modal := has_modal()
+	for w in _scrolls:
+		var sc = w.get_ref()
+		if sc == null or not is_instance_valid(sc):
+			continue
+		alive.append(w)
+		var c := sc as ScrollContainer
+		if not c.is_visible_in_tree():
+			continue
+		if only_modal and not modal_layer.is_ancestor_of(c):
+			continue
+		var xf := c.get_global_transform_with_canvas()
+		var r := Rect2(xf.origin, c.size * xf.get_scale())
+		if r.has_point(pos):
+			out.append(c)
+	_scrolls = alive
+	# de cima para baixo: camada maior primeiro; na mesma camada, o que vem depois na árvore (mais de dentro/por cima)
+	out.sort_custom(func(a, b):
+		var la := _scroll_layer(a)
+		var lb := _scroll_layer(b)
+		if la != lb:
+			return la > lb
+		return a.is_greater_than(b))
+	return out
+
+
+func _can_scroll(c: ScrollContainer, vert: bool) -> bool:
+	if vert:
+		if c.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+			return false
+		var vb := c.get_v_scroll_bar()
+		return vb != null and vb.max_value > c.size.y + 2.0
+	if c.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+		return false
+	var hb := c.get_h_scroll_bar()
+	return hb != null and hb.max_value > c.size.x + 2.0
+
+
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseButton or e is InputEventScreenTouch or e is InputEventScreenDrag or e is InputEventMouseMotion:
 		_last_input_ms = Time.get_ticks_msec()
-	var sv: ScrollContainer = shop_scroll if (cur == "shop" or cur == "inv") else (pass_scroll if cur == "passe" else null)
-	var vert := false
-	if cur == "amigos" and not has_modal():
-		sv = friends_scroll
-		vert = true
-	elif (cur == "perfil" or cur == "ranking") and not has_modal() and page_scroll != null and is_instance_valid(page_scroll) and page_scroll.is_visible_in_tree():
-		sv = page_scroll
-		vert = true
-	if sv == null:
-		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
-			var r := Rect2(sv.global_position, sv.size)
-			drag_id = e.index if r.has_point(e.position) else -1
+			_drag_cands = _scrolls_at(e.position)
+			drag_id = e.index if not _drag_cands.is_empty() else -1
 			drag_moved = 0.0
+			_drag_acc = Vector2.ZERO
+			_drag_sv = null
 		elif e.index == drag_id:
 			drag_id = -1
+			_drag_sv = null
 			if drag_moved > 14.0:
 				swallow_click = true
 	elif e is InputEventScreenDrag and e.index == drag_id:
 		var was := drag_moved
-		if vert:
-			drag_moved += absf(e.relative.y) + absf(e.relative.x) * 0.3
-			sv.scroll_vertical -= int(e.relative.y)
+		_drag_acc += e.relative
+		drag_moved = _drag_acc.length()
+		if _drag_sv == null:
+			if drag_moved <= 14.0:
+				return
+			# decide a lista pela direção do dedo (lista de dentro primeiro)
+			_drag_vert = absf(_drag_acc.y) >= absf(_drag_acc.x)
+			for c in _drag_cands:
+				if is_instance_valid(c) and _can_scroll(c, _drag_vert):
+					_drag_sv = c
+					break
+			if _drag_sv == null:
+				for c in _drag_cands:
+					if is_instance_valid(c) and _can_scroll(c, not _drag_vert):
+						_drag_sv = c
+						_drag_vert = not _drag_vert
+						break
+			if _drag_sv == null:
+				drag_id = -1
+				return
+			# aplica o que o dedo já andou antes de virar rolagem
+			if _drag_vert:
+				_drag_sv.scroll_vertical -= int(_drag_acc.y - e.relative.y)
+			else:
+				_drag_sv.scroll_horizontal -= int(_drag_acc.x - e.relative.x)
+		if not is_instance_valid(_drag_sv):
+			drag_id = -1
+			return
+		if _drag_vert:
+			_drag_sv.scroll_vertical -= int(e.relative.y)
 		else:
-			drag_moved += absf(e.relative.x) + absf(e.relative.y) * 0.3
-			sv.scroll_horizontal -= int(e.relative.x)
+			_drag_sv.scroll_horizontal -= int(e.relative.x)
 		if was <= 14.0 and drag_moved > 14.0:
 			# virou rolagem: solta o botão que o dedo apertou, longe dele, para ele não disparar
 			# o botão só desiste se o "mouse" sair de cima dele antes de soltar
@@ -4620,8 +4702,7 @@ func _input(e: InputEvent) -> void:
 			get_viewport().push_input(rel)
 			_synth_release = false
 			swallow_click = true
-		if drag_moved > 14.0:
-			get_viewport().set_input_as_handled()
+		get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and not e.pressed and swallow_click and not _synth_release:
 		swallow_click = false
 		get_viewport().set_input_as_handled()

@@ -59,6 +59,11 @@ var auto_t := 0.0
 var auto_done := false
 # tutorial: a primeira mão vem "arrumada" para ensinar (vira 4, você com o Zap) e a IA não pede truco
 var tut := false
+var played_all: Array = []      # cartas já jogadas nesta mão (para a IA contar o que ainda pode sair)
+var fold_by := -1               # 2x2: quem pediu para correr (o parceiro decide: DEIXA COMIGO ou CORRE TAMBÉM)
+var mate_p := -1.0              # 2x2 contra IA: o que o seu parceiro acha da mão quando pedem truco
+var btn_corre: Button
+var rng_ai := RandomNumberGenerator.new()
 var tut_hand := 0
 
 var btn_truco: Button
@@ -69,6 +74,7 @@ var modal_box: VBoxContainer
 
 
 func setup(g: Node2D, players: int, simulate: bool = false, role: String = "", info: Dictionary = {}) -> void:
+	rng_ai.randomize()
 	game = g
 	n = players
 	sim = simulate
@@ -134,6 +140,12 @@ func seat_dropped(peer: int) -> void:
 		_later(0.6, _ai_respond)
 	elif phase == "onze" and onze == st % 2 and onze != 0 and not team_has_remote(onze):
 		_later(0.6, _ai_onze)
+	elif phase == "foldask" and (fold_by + 2) % n == st:
+		_later(0.6, _ai_foldask)
+	elif phase == "foldask" and fold_by == st:
+		fold_by = -1
+		phase = "play"
+		_next()
 
 
 # simulação IA x IA (testes): roda até alguém fazer 12
@@ -198,6 +210,9 @@ func new_hand() -> void:
 	hidden_next = false
 	ferro = false
 	onze = -1
+	played_all = []
+	fold_by = -1
+	mate_p = -1.0
 	starter = (dealer + 1) % n
 	turn = starter
 	phase = "play"
@@ -225,14 +240,18 @@ func _next_queda() -> void:
 
 
 func _ai_onze() -> void:
-	var st := team_strength(onze)
-	if st >= 1.15 or randf() < 0.15:
+	# mão de 11: jogar vale 3, correr dá 1. Compensa jogar com mais de ~1/3 de chance (a IA vê as cartas do parceiro)
+	var p := 0.0
+	for s2 in n:
+		if team(s2) == onze:
+			p = maxf(p, win_chance(s2))
+	if p >= 0.4 + rng_ai.randf_range(-0.04, 0.04):
 		value = 3
 		phase = "play"
-		say("%s aceitou a MÃO DE 11 (vale 3)." % team_name(onze))
+		say("%s %s a MÃO DE 11 (vale 3)." % [team_name(onze), _v(onze, "aceitou", "aceitaram")])
 		_next()
 	else:
-		say("%s correu da MÃO DE 11." % team_name(onze))
+		say("%s %s da MÃO DE 11." % [team_name(onze), _v(onze, "correu", "correram")])
 		end_hand(1 - onze, 1)
 
 
@@ -256,6 +275,7 @@ func play_card(seat: int, idx: int, hid: bool) -> void:
 	h.remove_at(idx)
 	var really_hidden := hid and results.size() >= 1
 	plays.append({"seat": seat, "c": c, "hid": really_hidden or ferro, "show": not really_hidden})
+	played_all.append({"seat": seat, "c": c, "hid": really_hidden or ferro})
 	if not sim:
 		game.play("click", 0.9)
 	hidden_next = false
@@ -340,7 +360,8 @@ func end_hand(tm: int, pts: int) -> void:
 	_close_modal()
 	if tm >= 0:
 		score[tm] = mini(12, score[tm] + pts)
-		say("%s %s %d tento%s!" % [team_name(tm), "ganhou" if (tm == 1 or netmode != "") else "ganhamos", pts, "" if pts == 1 else "s"] if not sim else "")
+		var verbo := "ganhamos" if (tm == 0 and netmode == "") else ("ganharam" if (netmode == "" or n == 4) else "ganhou")
+		say("%s %s %d tento%s!" % [team_name(tm), verbo, pts, "" if pts == 1 else "s"] if not sim else "")
 		if not sim:
 			game.play("pocket" if tm == 0 else "rail", 0.7)
 	_refresh()
@@ -394,9 +415,15 @@ func respond(choice: String) -> void:
 	_close_modal()
 	var resp_team := 1 - asker
 	var who := _speaker(resp_team)
+	# 2x2 contra a IA: você quis correr, mas o parceiro tem carta boa -> ele segura
+	if choice == "corre" and resp_team == 0 and n == 4 and netmode == "" and not sim and mate_p >= accept_need(0) + 0.12:
+		bubble(2, "DEIXA COMIGO!")
+		say("Seu parceiro tem carta boa: DEIXA COMIGO! Ele aceitou.")
+		choice = "aceita"
+		who = 2
 	if choice == "corre":
 		bubble(who, "CORRO!")
-		say("%s correu." % team_name(resp_team))
+		say("%s %s." % [team_name(resp_team), _v(resp_team, "correu", "correram")])
 		end_hand(asker, value)
 		return
 	value = pending
@@ -434,11 +461,36 @@ func _ai_respond() -> void:
 		respond("aceita")
 		return
 	var tm := 1 - asker
-	var st := team_strength(tm)
-	var need := 0.75 + 0.07 * float(pending)
-	if st >= need + 0.45 and pending < 12 and randf() < 0.5:
+	var ai_seats: Array = []
+	for s2 in n:
+		if team(s2) == tm and not is_remote(s2) and not (s2 == 0 and not sim):
+			ai_seats.append(s2)
+	if ai_seats.is_empty():
+		return
+	var best_seat: int = ai_seats[0]
+	var worst_seat: int = ai_seats[0]
+	var pb := -1.0
+	var pw := 2.0
+	for s2 in ai_seats:
+		var p2 := win_chance(s2, true)
+		if p2 > pb:
+			pb = p2
+			best_seat = s2
+		if p2 < pw:
+			pw = p2
+			worst_seat = s2
+	var need := accept_need(tm)
+	if pb >= need + 0.32 and pending < 12 and randf() < 0.55:
 		respond("aumenta")
-	elif st >= need or randf() < 0.12:
+	elif pb >= need:
+		# 2x2: um queria correr e o outro tem carta boa -> "DEIXA COMIGO!"
+		if ai_seats.size() == 2 and pw < need and not sim:
+			bubble(worst_seat, "VAMOS CORRER?")
+			_later(0.7, func():
+				if phase == "respond":
+					bubble(best_seat, "DEIXA COMIGO!")
+					respond("aceita"))
+			return
 		respond("aceita")
 	else:
 		respond("corre")
@@ -479,13 +531,20 @@ func _ai_turn() -> void:
 		return
 	var seat := turn
 	if can_raise(seat) and not tut:
-		var st := team_strength(team(seat))
+		var p := win_chance(seat)
 		var chance := 0.0
-		if st > 1.6:
-			chance = 0.55
-		elif st > 1.25:
-			chance = 0.3
-		if randf() < chance or randf() < 0.05:
+		if p > 0.8:
+			chance = 0.75
+		elif p > 0.65:
+			chance = 0.4
+		elif p > 0.5:
+			chance = 0.12
+		elif p < 0.25:
+			chance = 0.05   # blefe de vez em quando (com mão ruim, para não ficar previsível)
+		# não pede se aumentar a mão só ajuda o outro time a fechar o jogo
+		if score[1 - team(seat)] + STEP[value] >= 12 and p < 0.7:
+			chance *= 0.3
+		if randf() < chance:
 			ask(seat)
 			return
 	var idx := choose_card(seat)
@@ -535,6 +594,15 @@ func team_name(tm: int) -> String:
 			return "%s e %s" % [str(names[tm]), str(names[tm + 2])]
 		return str(names[tm])
 	return "NÓS" if tm == 0 else "ELES"
+
+
+# concordância: "ELES correram", "NÓS corremos", "Fulano correu"
+func _v(tm: int, sing: String, plur: String) -> String:
+	if netmode == "" and tm == 0:
+		return plur.replace("ram", "mos")
+	if netmode == "" or n == 4:
+		return plur
+	return sing
 
 
 func seat_name(seat: int) -> String:
@@ -616,6 +684,9 @@ func _build_ui() -> void:
 	btn_truco = ui.mk_btn("TRUCO!", 190, 70, Color("c0392b"), 32)
 	btn_truco.pressed.connect(act_ask)
 	add_child(btn_truco)
+	btn_corre = ui.mk_btn("CORRER", 190, 52, Color("4a2a30"), 22)
+	btn_corre.pressed.connect(_ask_fold)
+	add_child(btn_corre)
 	btn_enc = ui.mk_btn("ENCOBERTA", 190, 52, Color("3b4556"), 20)
 	btn_enc.pressed.connect(func():
 		hidden_next = not hidden_next
@@ -638,6 +709,7 @@ func _layout() -> void:
 	var w := size.x
 	var h := size.y
 	btn_truco.position = Vector2(w - 220, h - 200)
+	btn_corre.position = Vector2(w - 220, h - 266)
 	btn_enc.position = Vector2(w - 220, h - 118)
 	btn_exit.position = Vector2(w - 140, 16)
 	modal.position = (size - modal.size) / 2.0
@@ -648,6 +720,7 @@ func _refresh() -> void:
 		return
 	var my_turn := phase == "play" and turn == 0
 	btn_truco.visible = can_raise(0)
+	btn_corre.visible = can_fold(0)
 	if value < 12:
 		btn_truco.text = CALL[STEP[value]]
 	btn_enc.visible = my_turn and results.size() >= 1 and not ferro
@@ -674,7 +747,8 @@ func _modal(title: String, sub: String, buttons: Array, extra: Control = null) -
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	modal_box.add_child(row)
 	for b in buttons:
-		var bt: Button = ui.mk_btn(b[0], 200, 66, b[1], 26)
+		var tx := str(b[0])
+		var bt: Button = ui.mk_btn(tx, maxi(200, tx.length() * 17 + 44), 66, b[1], 26 if tx.length() <= 10 else 23)
 		bt.pressed.connect(b[2])
 		row.add_child(bt)
 	modal.visible = true
@@ -683,10 +757,290 @@ func _modal(title: String, sub: String, buttons: Array, extra: Control = null) -
 
 
 func _show_respond() -> void:
-	var bs: Array = [["ACEITAR", Color("1fa85a"), func(): act_respond("aceita")], ["CORRER", Color("3b4556"), func(): act_respond("corre")]]
+	var sub := "Se aceitar, vale %d. Se correr, %s leva %d." % [pending, team_name(asker), value]
+	var ok_txt := "ACEITAR"
+	var run_txt := "CORRER"
+	# 2x2 contra a IA: o parceiro fala o que acha da mão dele antes de você decidir
+	if n == 4 and netmode == "" and asker == 1 and not tut:
+		mate_p = win_chance(2, true)
+		var need := accept_need(0)
+		var op := ""
+		if mate_p >= need + 0.25:
+			op = "TÔ FORTE! ACEITA!"
+		elif mate_p >= need + 0.12:
+			op = "DÁ PRA IR!"
+		elif mate_p >= need - 0.05:
+			op = "TÔ MAIS OU MENOS..."
+		else:
+			op = "TÔ FRACO... CORRE?"
+			ok_txt = "DEIXA COMIGO!"
+			run_txt = "CORRE TAMBÉM"
+		bubble(2, op)
+		sub = "Seu parceiro: \"%s\"\n%s" % [op, sub]
+	var bs: Array = [[ok_txt, Color("1fa85a"), func(): act_respond("aceita")], [run_txt, Color("3b4556"), func(): act_respond("corre")]]
 	if pending < 12:
 		bs.append([CALL[STEP[pending]], Color("c0392b"), func(): act_respond("aumenta")])
-	_modal("%s pediu %s" % [team_name(asker), CALL[pending]], "Se aceitar, vale %d. Se correr, %s leva %d." % [pending, team_name(asker), value], bs)
+	_modal("%s pediu %s" % [team_name(asker), CALL[pending]], sub, bs)
+
+
+# ---------------------------------------------------------------- CORRER da mão (na sua vez)
+# 1x1: o time entrega a mão (o outro leva o que ela vale). 2x2: quem quer correr pergunta ao parceiro,
+# que decide: DEIXA COMIGO (a mão continua) ou CORRE TAMBÉM (entrega a mão).
+func can_fold(seat: int) -> bool:
+	return phase == "play" and turn == seat and not tut and hands.size() > seat and (hands[seat] as Array).size() > 0
+
+
+func _ask_fold() -> void:
+	if not can_fold(0):
+		return
+	var sub := "%s leva %d tento%s." % [team_name(1), value, "" if value == 1 else "s"]
+	if n == 4:
+		sub = "Seu parceiro decide: DEIXA COMIGO (continua) ou CORRE TAMBÉM.\nSe correrem, " + sub
+	_modal("CORRER DA MÃO?", sub, [["CORRER", Color("c0392b"), act_fold], ["CONTINUAR", Color("3b4556"), _close_modal]])
+
+
+func act_fold() -> void:
+	if net_paused():
+		return
+	_close_modal()
+	if netmode == "guest":
+		game.net.send_tact({"a": "fold"})
+		return
+	fold_request(0)
+
+
+func fold_request(seat: int) -> void:
+	if not can_fold(seat):
+		return
+	var tm := team(seat)
+	if n == 2:
+		bubble(seat, "CORRO!")
+		say("%s %s da mão." % [team_name(tm), _v(tm, "correu", "correram")])
+		end_hand(1 - tm, value)
+		return
+	var mate := (seat + 2) % n
+	bubble(seat, "VAMOS CORRER?")
+	if not sim:
+		game.play("click", 0.9)
+	fold_by = seat
+	phase = "foldask"
+	_refresh()
+	if mate == 0 and not sim:
+		_show_foldask()
+	elif is_remote(mate):
+		pass
+	else:
+		_later(1.1 if not sim else 0.0, _ai_foldask)
+
+
+# parceiro IA: segura se a mão dele ainda dá jogo (sabe que você está fraco)
+func _ai_foldask() -> void:
+	if phase != "foldask":
+		return
+	var mate := (fold_by + 2) % n
+	var p := win_chance(mate, false, true)
+	var need := 0.42
+	if score[1 - team(mate)] + value >= 12:
+		need = 0.3   # correr agora entrega o jogo: vale arriscar
+	fold_answer(mate, "deixa" if p >= need + rng_ai.randf_range(-0.03, 0.03) else "corre")
+
+
+func _show_foldask() -> void:
+	_modal("SEU PARCEIRO QUER CORRER", "Se você tem carta boa, segure a mão. Se correrem, %s leva %d." % [team_name(1), value],
+		[["DEIXA COMIGO!", Color("1fa85a"), act_foldr.bind("deixa")], ["CORRE TAMBÉM", Color("c0392b"), act_foldr.bind("corre")]])
+
+
+func act_foldr(c: String) -> void:
+	if net_paused():
+		return
+	_close_modal()
+	if netmode == "guest":
+		game.net.send_tact({"a": "foldr", "c": c})
+		return
+	fold_answer(0, c)
+
+
+func fold_answer(seat: int, c: String) -> void:
+	if phase != "foldask" or seat != (fold_by + 2) % n:
+		return
+	_close_modal()
+	var tm := team(seat)
+	if c == "deixa":
+		bubble(seat, "DEIXA COMIGO!")
+		say("%s segurou: DEIXA COMIGO! A mão continua." % seat_name(seat))
+		fold_by = -1
+		phase = "play"
+		_next()
+	else:
+		bubble(seat, "CORRE TAMBÉM!")
+		say("%s %s da mão." % [team_name(tm), _v(tm, "correu", "correram")])
+		fold_by = -1
+		end_hand(1 - tm, value)
+
+
+# ---------------------------------------------------------------- IA: chance de ganhar a mão
+# Sorteia as cartas que a IA não vê (só sabe a própria mão, a vira e o que já foi jogado aberto)
+# e joga o resto da mão várias vezes. opp_forte: quem pediu truco costuma ter carta boa;
+# parceiro_fraco: o parceiro pediu para correr, então a mão dele deve ser ruim.
+func accept_need(tm: int) -> float:
+	# compensa aceitar quando p*vale - (1-p)*vale > -o que já vale  ->  p > (pendente - valor) / (2*pendente)
+	var need := float(pending - value) / float(2 * maxi(1, pending))
+	if score[1 - tm] + pending >= 12 and score[1 - tm] + value < 12:
+		need += 0.12   # perder aqui entrega o jogo
+	if score[tm] + pending >= 12:
+		need -= 0.05   # ganhar aqui fecha o jogo
+	if score[1 - tm] + value >= 12:
+		need = 0.0     # correr já perde o jogo: aceita sempre
+	return clampf(need + rng_ai.randf_range(-0.04, 0.04), 0.0, 0.9)
+
+
+func win_chance(seat: int, opp_forte := false, parceiro_fraco := false, samples := 120) -> float:
+	if hands.size() <= seat:
+		return 0.5
+	var tm := team(seat)
+	var known := {}
+	known["%d_%d" % [int(vira.r), int(vira.s)]] = true
+	for c in hands[seat]:
+		known["%d_%d" % [int(c.r), int(c.s)]] = true
+	for pa in played_all:
+		if not pa.hid or int(pa.seat) == seat:
+			known["%d_%d" % [int(pa.c.r), int(pa.c.s)]] = true
+	var pool: Array = []
+	for s3 in 4:
+		for r3 in 10:
+			if not known.has("%d_%d" % [r3, s3]):
+				pool.append(power({"r": r3, "s": s3}))
+	var mine: Array = []
+	for c in hands[seat]:
+		mine.append(power(c))
+	var cur: Array = []
+	for pl in plays:
+		cur.append([int(pl.seat), -1 if (pl.hid and not ferro) else power(pl.c)])
+	var mate := (seat + 2) % n
+	var wins := 0.0
+	for it in samples:
+		# embaralha só o começo do monte (o que vai ser usado)
+		var hs: Array = []
+		for s4 in n:
+			hs.append([])
+		hs[seat] = mine.duplicate()
+		var pos := 0
+		for s4 in n:
+			if s4 == seat:
+				continue
+			var k: int = (hands[s4] as Array).size()
+			if k == 0:
+				continue
+			var extra := 0
+			if opp_forte and team(s4) != tm and rng_ai.randf() < 0.65:
+				extra = 2
+			elif parceiro_fraco and s4 == mate:
+				extra = 3
+			var take: Array = []
+			for j in k + extra:
+				if pos >= pool.size():
+					break
+				var sw := rng_ai.randi_range(pos, pool.size() - 1)
+				var tmp = pool[pos]
+				pool[pos] = pool[sw]
+				pool[sw] = tmp
+				take.append(pool[pos])
+				pos += 1
+			take.sort()
+			if extra > 0 and team(s4) != tm:
+				take = take.slice(take.size() - k)      # adversário fica com as melhores
+			elif extra > 0:
+				take = take.slice(0, k)                 # parceiro fraco fica com as piores
+			hs[s4] = take
+		var r := _sim_hand(hs, results.duplicate(), cur.duplicate(true), turn, starter)
+		if r == tm:
+			wins += 1.0
+		elif r == -1:
+			wins += 0.5
+	return wins / float(samples)
+
+
+func _hw(res: Array) -> int:
+	var k := res.size()
+	if k < 2:
+		return -2
+	var r1: int = res[0]
+	var r2: int = res[1]
+	if r1 == -1:
+		if r2 != -1:
+			return r2
+		if k == 2:
+			return -2
+		return res[2]
+	if r2 == r1 or r2 == -1:
+		return r1
+	if k == 2:
+		return -2
+	return r1 if res[2] == -1 else res[2]
+
+
+func _sim_hand(hs: Array, res: Array, pl: Array, tn: int, st: int) -> int:
+	var guard := 0
+	while guard < 20:
+		guard += 1
+		while pl.size() < n:
+			var h: Array = hs[tn]
+			if h.is_empty():
+				return -1
+			var i := _sim_pick(h, pl, tn)
+			pl.append([tn, h[i]])
+			h.remove_at(i)
+			tn = (tn + 1) % n
+		var best := -2
+		var bs := -1
+		var tie := false
+		for e in pl:
+			if e[1] > best:
+				best = e[1]
+				bs = e[0]
+				tie = false
+			elif e[1] == best and e[1] >= 0 and team(e[0]) != team(bs):
+				tie = true
+		res.append(-1 if tie else team(bs))
+		var w := _hw(res)
+		if w != -2:
+			return w
+		if not tie:
+			st = bs
+		tn = st
+		pl = []
+	return -1
+
+
+func _sim_pick(h: Array, pl: Array, seat: int) -> int:
+	# h: forças das cartas. Joga como um jogador razoável.
+	var lo := 0
+	var hi := 0
+	for i in h.size():
+		if h[i] < h[lo]:
+			lo = i
+		if h[i] > h[hi]:
+			hi = i
+	if pl.is_empty():
+		if h.size() == 3:
+			for i in 3:
+				if i != lo and i != hi:
+					return i
+		return hi
+	var bo := -1
+	var bm := -1
+	for e in pl:
+		if team(e[0]) == team(seat):
+			bm = maxi(bm, e[1])
+		else:
+			bo = maxi(bo, e[1])
+	if bm > bo and pl.size() == n - 1:
+		return lo
+	var pick := -1
+	for i in h.size():
+		if h[i] > bo and (pick < 0 or h[i] < h[pick]):
+			pick = i
+	return pick if pick >= 0 else lo
 
 
 func _show_onze() -> void:
@@ -829,10 +1183,10 @@ func _onze_choice(c: String) -> void:
 	if c == "jogar":
 		value = 3
 		phase = "play"
-		say("%s aceitou a MÃO DE 11 (vale 3)." % team_name(onze))
+		say("%s %s a MÃO DE 11 (vale 3)." % [team_name(onze), _v(onze, "aceitou", "aceitaram")])
 		_next()
 	else:
-		say("%s correu da MÃO DE 11." % team_name(onze))
+		say("%s %s da MÃO DE 11." % [team_name(onze), _v(onze, "correu", "correram")])
 		end_hand(1 - onze, 1)
 
 
@@ -853,6 +1207,10 @@ func net_action(d: Dictionary, peer: int = 2) -> void:
 		"onze":
 			if phase == "onze" and onze == st % 2:
 				_onze_choice(str(d.c))
+		"fold":
+			fold_request(st)
+		"foldr":
+			fold_answer(st, str(d.get("c", "deixa")))
 
 
 func _rs(s2: int, v: int) -> int:
@@ -899,7 +1257,7 @@ func guest_snapshot(v: int = 1) -> Dictionary:
 		"results": res, "plays": pl, "last": lp, "hand": hands[v], "counts": counts, "partner": partner, "lr": _rt(last_raiser, v),
 		"asker": _rt(asker, v), "pending": pending, "onze": _rt(onze, v), "ferro": ferro, "winner": _rt(winner, v),
 		"msg": _msg_for(v), "bub": bl, "names": nm, "tl": tl, "ws": _rs(ws_view, v), "rw": _rs(round_win, v),
-		"qw": _rt(queda_win, v)}
+		"qw": _rt(queda_win, v), "fb": _rs(fold_by, v)}
 
 
 func apply_snapshot(s2: Dictionary) -> void:
@@ -930,6 +1288,7 @@ func apply_snapshot(s2: Dictionary) -> void:
 	ferro = bool(s2.ferro)
 	winner = int(s2.winner)
 	queda_win = int(s2.get("qw", -1))
+	fold_by = int(s2.get("fb", -1))
 	names = s2.names
 	tl = float(s2.get("tl", TURN_T))
 	round_win = int(s2.get("rw", -2))
@@ -941,7 +1300,7 @@ func apply_snapshot(s2: Dictionary) -> void:
 			seen_bub = int(b.id)
 			bubbles.append({"seat": int(b.seat), "txt": str(b.txt), "t": 0.0})
 			game.play("shot", 0.6)
-	var pkey := "%s|%d|%d|%d" % [phase, asker, pending, onze]
+	var pkey := "%s|%d|%d|%d|%d" % [phase, asker, pending, onze, fold_by]
 	if pkey != prompt_key:
 		prompt_key = pkey
 		_close_modal()
@@ -949,6 +1308,8 @@ func apply_snapshot(s2: Dictionary) -> void:
 			_show_respond()
 		elif phase == "onze" and onze == 0:
 			_show_onze()
+		elif phase == "foldask" and fold_by == 2:
+			_show_foldask()
 		elif phase == "over":
 			_show_over()
 	_refresh()
@@ -1055,6 +1416,10 @@ func waiting_seat() -> int:
 			return 0
 		if team_has_remote(onze):
 			return remote_of_team(onze)
+	elif phase == "foldask":
+		var mt := (fold_by + 2) % n
+		if (mt == 0 and not sim) or is_remote(mt):
+			return mt
 	return -1
 
 
@@ -1106,6 +1471,8 @@ func _timeout(ws: int) -> void:
 	elif phase == "onze":
 		say("Tempo esgotado! Correu da mão de 11.")
 		_onze_choice("correr")
+	elif phase == "foldask":
+		fold_answer(ws, "deixa")
 
 
 func _plate(r: Rect2, nm: String, tm: int, active: bool, frac: float) -> void:
