@@ -1,0 +1,467 @@
+// GoVila - servidor (cidade, propriedades, contas, moedas, chat).
+// Servico SEPARADO do Sinucou: repositorio/branch, servico e dados proprios no Render.
+"use strict";
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { WebSocketServer } = require("ws");
+
+const PORT = process.env.PORT || 10000;
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+const DATA_FILE = path.join(DATA_DIR, "govila-data.json");
+const DAY = 24 * 3600 * 1000;
+const WEEK = 7 * DAY;
+const ABANDON_DAYS = 60;          // sem jogar ou com IPTU atrasado por 60 dias -> lote volta pro jogo
+const WARN_DAYS = 14;             // placa de "abandonado" depois de 14 dias sem aparecer
+
+// ---------- regras da cidade ----------
+const CELL = 6;                   // cada quadra: lote 4x4 + rua de 2 tiles
+const START_RINGS = 3;            // aneis abertos no comeco (8 + 16 + 24 lotes)
+const EXPAND_AT = 0.8;            // abre novo anel quando 80% dos lotes estao ocupados
+const START_COINS = 500;
+const DAILY_BONUS = 50;
+const ONLINE_BONUS = 5;           // a cada 2 minutos online
+const SIZES = { P: { n: 8, extra: 0 }, M: { n: 10, extra: 200 }, G: { n: 14, extra: 600 } };
+const STYLES = ["casa", "loja", "balada", "predio"];
+const ACCESS = ["aberto", "campainha", "trancado"];
+const SHOP = {
+  cadeira: 10, mesa: 15, sofa: 30, planta: 8, luminaria: 12, tapete: 10, cama: 40, tv: 35, estante: 25,
+  geladeira: 30, aquario: 60, jukebox: 45, fliperama: 50, trono: 200, banco: 20, barraca: 80,
+};
+const ring = (cx, cy) => Math.max(Math.abs(cx), Math.abs(cy));
+const lotPrice = (r) => (r <= 1 ? 2000 : r === 2 ? 1000 : r === 3 ? 500 : 300);
+const lotIptu = (r) => (r <= 1 ? 100 : r === 2 ? 60 : r === 3 ? 30 : 15);
+const key = (cx, cy) => cx + "," + cy;
+
+// ---------- filtro de texto ----------
+const BLOCKED = ["porra", "caralho", "puta", "viado", "buceta", "cuzao", "arrombado", "fdp", "vagabunda", "piranha"];
+function filterText(t, max = 100) {
+  let s = String(t || "").replace(/[\u0000-\u001f]/g, "").slice(0, max).trim();
+  for (const w of BLOCKED) s = s.replace(new RegExp(w.split("").join("[^a-z0-9]?"), "gi"), (m) => "*".repeat(m.length));
+  return s;
+}
+const cleanName = (n, max = 16, def = "Visitante") => filterText(n, 40).replace(/[^\p{L}\p{N} _.!'-]/gu, "").slice(0, max).trim() || def;
+const hash = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
+
+// ---------- dados ----------
+let db = { version: 2, rings: START_RINGS, itemN: 0, accounts: {}, lots: {} };
+try {
+  const raw = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
+  if (raw.version === 2) db = raw;
+  console.log("dados carregados:", Object.keys(db.accounts).length, "contas,", Object.keys(db.lots).length, "lotes");
+} catch (e) { console.log("sem dados salvos ainda"); }
+let dirty = false;
+function persist() {
+  if (!dirty) return;
+  dirty = false;
+  const tmp = DATA_FILE + ".tmp";
+  fs.writeFile(tmp, JSON.stringify(db), (err) => { if (!err) fs.rename(tmp, DATA_FILE, () => {}); });
+}
+setInterval(persist, 10000);
+process.on("SIGTERM", () => { dirty = true; try { fs.writeFileSync(DATA_FILE, JSON.stringify(db)); } catch (e) {} process.exit(0); });
+
+const newItem = (kind) => ({ uid: "i" + (++db.itemN), kind });
+function lotSummary(k) {
+  const L = db.lots[k];
+  const [cx, cy] = k.split(",").map(Number);
+  const r = ring(cx, cy);
+  if (!L) return { k, cx, cy, sale: true, price: lotPrice(r), iptu: lotIptu(r) };
+  const acc = db.accounts[L.owner];
+  const now = Date.now();
+  const inactive = acc ? now - acc.lastSeen > WARN_DAYS * DAY : true;
+  const room = rooms.get("lot:" + k);
+  return {
+    k, cx, cy, sale: false, name: L.name, owner: acc ? acc.name : "?", ownerId: L.owner, style: L.style, color: L.color,
+    access: L.access, size: L.size, aband: inactive || !!L.debtSince, debt: !!L.debtSince, count: room ? room.players.size : 0,
+    iptu: lotIptu(r), price: lotPrice(r),
+  };
+}
+function allLots() {
+  const out = [];
+  for (let cx = -db.rings; cx <= db.rings; cx++)
+    for (let cy = -db.rings; cy <= db.rings; cy++)
+      if (cx !== 0 || cy !== 0) out.push(lotSummary(key(cx, cy)));
+  return out;
+}
+function maybeExpand() {
+  let total = 0, owned = 0;
+  for (let cx = -db.rings; cx <= db.rings; cx++)
+    for (let cy = -db.rings; cy <= db.rings; cy++) {
+      if (cx === 0 && cy === 0) continue;
+      total++;
+      if (db.lots[key(cx, cy)]) owned++;
+    }
+  if (owned / total >= EXPAND_AT) {
+    db.rings++;
+    dirty = true;
+    broadcastRoom(rooms.get("city"), { t: "city", rings: db.rings, lots: allLots() });
+    broadcastAll({ t: "toast", msg: "A cidade cresceu! Novas ruas abriram na borda." });
+  }
+}
+
+// ---------- salas (cidade e interiores) ----------
+const rooms = new Map(); // id -> {id, players:Set<ws>}
+function getRoom(id) { let r = rooms.get(id); if (!r) { r = { id, players: new Set() }; rooms.set(id, r); } return r; }
+getRoom("city");
+const clients = new Map(); // ws -> sessao
+function send(ws, o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function broadcastRoom(r, o, except) { if (!r) return; const s = JSON.stringify(o); for (const ws of r.players) if (ws !== except && ws.readyState === 1) ws.send(s); }
+function broadcastAll(o) { const s = JSON.stringify(o); for (const ws of clients.keys()) if (ws.readyState === 1) ws.send(s); }
+function pub(p) { return { id: p.id, name: p.acc.name, look: p.acc.look, x: p.x, y: p.y }; }
+function me(p) {
+  const a = p.acc;
+  return { t: "me", id: a.id, name: a.name, coins: a.coins, inv: a.inv, lot: a.lot, pioneer: !!a.pioneer };
+}
+function lotUpdate(k) {
+  const s = lotSummary(k);
+  broadcastRoom(rooms.get("city"), { t: "lot", lot: s });
+  return s;
+}
+function leaveRoom(ws) {
+  const p = clients.get(ws);
+  if (!p || !p.room) return;
+  const r = rooms.get(p.room);
+  if (r) {
+    r.players.delete(ws);
+    broadcastRoom(r, { t: "pleave", id: p.id });
+    if (p.room.startsWith("lot:")) lotUpdate(p.room.slice(4));
+    if (r.id !== "city" && r.players.size === 0) rooms.delete(r.id);
+  }
+  p.room = null;
+}
+function joinCity(ws, x, y) {
+  const p = clients.get(ws);
+  leaveRoom(ws);
+  const r = getRoom("city");
+  p.room = "city"; p.x = x; p.y = y;
+  r.players.add(ws);
+  const players = [];
+  for (const o of r.players) { const op = clients.get(o); if (op && o !== ws) players.push(pub(op)); }
+  send(ws, { t: "city", rings: db.rings, cell: CELL, lots: allLots(), players, you: pub(p) });
+  broadcastRoom(r, { t: "pjoin", p: pub(p) }, ws);
+}
+function joinLot(ws, k) {
+  const p = clients.get(ws);
+  const L = db.lots[k];
+  if (!L) return;
+  leaveRoom(ws);
+  const r = getRoom("lot:" + k);
+  const n = SIZES[L.size].n;
+  p.room = r.id; p.x = 0; p.y = 3;
+  r.players.add(ws);
+  const players = [];
+  for (const o of r.players) { const op = clients.get(o); if (op && o !== ws) players.push(pub(op)); }
+  send(ws, { t: "room", id: r.id, lot: k, name: L.name, owner: L.owner, access: L.access, w: n, h: n, floor: "madeira", items: L.items, players, you: pub(p) });
+  broadcastRoom(r, { t: "pjoin", p: pub(p) }, ws);
+  lotUpdate(k);
+}
+const doorOfLot = (k) => { const [cx, cy] = k.split(",").map(Number); return { x: cx * CELL + 1, y: cy * CELL + 3 }; };
+function inCity(x, y) { const lo = -db.rings * CELL - 2, hi = db.rings * CELL + 5; return x >= lo && y >= lo && x <= hi && y <= hi; }
+function lotSessionsOwner(k) { const L = db.lots[k]; if (!L) return null; for (const [ws, p] of clients) if (p.id === L.owner) return ws; return null; }
+
+// devolve o lote ao jogo: moveis voltam pro inventario do dono
+function reclaimLot(k, reason) {
+  const L = db.lots[k];
+  if (!L) return;
+  const acc = db.accounts[L.owner];
+  if (acc) {
+    for (const it of L.items) acc.inv.push({ uid: it.uid, kind: it.kind });
+    acc.lot = null;
+    acc.notice = reason;
+  }
+  const r = rooms.get("lot:" + k);
+  if (r) for (const ws of [...r.players]) { const d = doorOfLot(k); joinCity(ws, d.x, d.y); send(ws, { t: "toast", msg: "Este lugar foi fechado." }); }
+  delete db.lots[k];
+  dirty = true;
+  if (acc) for (const [ws, p] of clients) if (p.id === acc.id) send(ws, me(p));
+  lotUpdate(k);
+}
+
+// IPTU semanal e regra dos 60 dias (roda de hora em hora)
+function rulesTick() {
+  const now = Date.now();
+  for (const k of Object.keys(db.lots)) {
+    const L = db.lots[k];
+    const acc = db.accounts[L.owner];
+    if (!acc) { reclaimLot(k, "sem dono"); continue; }
+    const [cx, cy] = k.split(",").map(Number);
+    const tax = lotIptu(ring(cx, cy));
+    while (now >= L.iptuDue) {
+      if (acc.coins >= tax) { acc.coins -= tax; L.iptuDue += WEEK; L.debtSince = null; dirty = true; }
+      else { if (!L.debtSince) { L.debtSince = L.iptuDue; dirty = true; lotUpdate(k); } break; }
+    }
+    if (now - acc.lastSeen > ABANDON_DAYS * DAY) reclaimLot(k, `Seu lugar "${L.name}" voltou para a cidade depois de ${ABANDON_DAYS} dias sem jogar. Os móveis estão no seu inventário.`);
+    else if (L.debtSince && now - L.debtSince > ABANDON_DAYS * DAY) reclaimLot(k, `Seu lugar "${L.name}" voltou para a cidade por ${ABANDON_DAYS} dias de IPTU atrasado. Os móveis estão no seu inventário.`);
+  }
+}
+setInterval(rulesTick, 3600 * 1000);
+setTimeout(rulesTick, 5000);
+
+// moedas por estar online
+setInterval(() => {
+  for (const [ws, p] of clients) if (p.acc) { p.acc.coins += ONLINE_BONUS; dirty = true; send(ws, me(p)); }
+}, 120000);
+
+// ---------- HTTP + WebSocket ----------
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end(`GoVila online - jogadores: ${clients.size} - lugares: ${Object.keys(db.lots).length} - aneis: ${db.rings}`);
+});
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
+
+wss.on("connection", (ws) => {
+  const p = { id: null, acc: null, room: null, x: 0, y: 0, lastChat: 0, msgs: 0 };
+  clients.set(ws, p);
+  ws.isAlive = true;
+  ws.on("pong", () => (ws.isAlive = true));
+  const err = (msg) => send(ws, { t: "error", msg });
+
+  ws.on("message", (data) => {
+    let m;
+    try { m = JSON.parse(data); } catch { return; }
+    if (!m || typeof m.t !== "string") return;
+    if (++p.msgs > 80) return;
+    if (m.t !== "hello" && !p.acc) return;
+    const a = p.acc;
+
+    switch (m.t) {
+      case "hello": {
+        const id = String(m.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 24);
+        const tok = String(m.token || "");
+        if (id.length < 8 || tok.length < 16) return err("Conta inválida");
+        let acc = db.accounts[id];
+        if (acc && acc.tokenHash !== hash(tok)) return send(ws, { t: "fatal", msg: "Essa conta já está em uso em outro aparelho." });
+        if (!acc) {
+          acc = db.accounts[id] = {
+            id, tokenHash: hash(tok), name: "", look: {}, coins: START_COINS, lot: null, lastDaily: "", createdAt: Date.now(),
+            pioneer: Object.keys(db.accounts).length < 500, inv: ["cadeira", "cadeira", "mesa", "planta", "tapete"].map(newItem),
+          };
+        }
+        for (const [ows, op] of clients) if (ows !== ws && op.id === id) { leaveRoom(ows); clients.delete(ows); ows.terminate(); }
+        p.id = id; p.acc = acc;
+        acc.name = cleanName(m.name);
+        const L = m.look || {};
+        acc.look = { skin: +L.skin | 0, hair: +L.hair | 0, shirt: +L.shirt | 0, pants: +L.pants | 0 };
+        acc.lastSeen = Date.now();
+        const today = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10); // dia em Brasilia
+        let bonus = 0;
+        if (acc.lastDaily !== today) { acc.lastDaily = today; acc.coins += DAILY_BONUS; bonus = DAILY_BONUS; }
+        dirty = true;
+        send(ws, { t: "welcome", id, online: clients.size, bonus, notice: acc.notice || "" });
+        acc.notice = "";
+        send(ws, me(p));
+        joinCity(ws, 4, 4);
+        break;
+      }
+      case "city": { // sair de um interior / voltar pra rua
+        let pos = { x: 4, y: 4 };
+        if (p.room && p.room.startsWith("lot:")) pos = doorOfLot(p.room.slice(4));
+        joinCity(ws, pos.x, pos.y);
+        break;
+      }
+      case "goto": { // teletransporte pela busca: vai pra porta do lugar (ou pra praca)
+        const k = String(m.lot || "");
+        const [gx, gy] = k.split(",").map(Number);
+        const ok = Number.isInteger(gx) && Number.isInteger(gy) && ring(gx, gy) > 0 && ring(gx, gy) <= db.rings;
+        const pos = ok ? doorOfLot(k) : { x: 4, y: 4 };
+        joinCity(ws, pos.x, pos.y);
+        break;
+      }
+      case "enter": {
+        const k = String(m.lot || "");
+        const L = db.lots[k];
+        if (!L) return err("Esse lote está à venda");
+        const r = rooms.get("lot:" + k);
+        if (r && r.players.size >= 30) return err("Lugar lotado");
+        if (L.owner === p.id || L.access === "aberto") return joinLot(ws, k);
+        if (L.access === "trancado") return err(`${L.name} está fechado`);
+        // campainha
+        const ow = lotSessionsOwner(k);
+        const op = ow && clients.get(ow);
+        if (!op || op.room !== "lot:" + k) return err("Tocou a campainha, mas ninguém atendeu.");
+        send(ow, { t: "knock", from: p.id, name: a.name, lot: k });
+        send(ws, { t: "toast", msg: "Tocou a campainha… aguardando o dono." });
+        break;
+      }
+      case "answer": { // dono responde a campainha
+        if (!a.lot) return;
+        for (const [ows, op] of clients) if (op.id === String(m.id)) {
+          if (m.ok) joinLot(ows, a.lot); else send(ows, { t: "toast", msg: "O dono não deixou entrar agora." });
+        }
+        break;
+      }
+      case "move": {
+        if (!p.room) return;
+        const x = m.x | 0, y = m.y | 0;
+        if (p.room === "city" ? !inCity(x, y) : (x < 0 || y < 0 || x > 20 || y > 20)) return;
+        p.x = x; p.y = y;
+        broadcastRoom(rooms.get(p.room), { t: "pmove", id: p.id, x, y }, ws);
+        break;
+      }
+      case "chat": {
+        const now = Date.now();
+        if (!p.room || now - p.lastChat < 700) return;
+        p.lastChat = now;
+        const text = filterText(m.text);
+        if (text) broadcastRoom(rooms.get(p.room), { t: "chat", id: p.id, text });
+        break;
+      }
+      case "emote": {
+        const e = ["wave", "dance", "jump"].includes(m.e) ? m.e : null;
+        if (e && p.room) broadcastRoom(rooms.get(p.room), { t: "emote", id: p.id, e }, ws);
+        break;
+      }
+      case "search": {
+        const q = String(m.q || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+        const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const res = [];
+        for (const k of Object.keys(db.lots)) {
+          const s = lotSummary(k);
+          if (!q || norm(s.name).includes(q) || norm(s.owner).includes(q)) res.push(s);
+        }
+        res.sort((x, y) => (y.count - x.count) || (ring(x.cx, x.cy) - ring(y.cx, y.cy)));
+        send(ws, { t: "search", q: m.q || "", list: res.slice(0, 40), online: clients.size });
+        break;
+      }
+      // ----- loja (compra do jogo; nao tem revenda pro jogo) -----
+      case "buy": {
+        const price = SHOP[m.kind];
+        if (!price) return;
+        if (a.coins < price) return err("Moedas insuficientes");
+        if (a.inv.length >= 500) return err("Inventário cheio");
+        a.coins -= price;
+        a.inv.push(newItem(m.kind));
+        dirty = true;
+        send(ws, me(p));
+        send(ws, { t: "toast", msg: "Comprado! Está no seu inventário." });
+        break;
+      }
+      // ----- propriedade -----
+      case "buy_lot": {
+        const cx = m.cx | 0, cy = m.cy | 0, k = key(cx, cy), r = ring(cx, cy);
+        if (r === 0 || r > db.rings) return err("Esse terreno ainda não existe");
+        if (db.lots[k]) return err("Esse lote já tem dono");
+        if (a.lot) return err("Você já tem um lugar. Por enquanto é só um por pessoa.");
+        if (!m.accept) return err("Aceite as regras para comprar");
+        const size = SIZES[m.size] ? m.size : "P";
+        const total = lotPrice(r) + SIZES[size].extra;
+        if (a.coins < total) return err(`Faltam ${total - a.coins} moedas`);
+        a.coins -= total;
+        db.lots[k] = {
+          owner: a.id, name: cleanName(m.name, 24, "Casa de " + a.name), style: STYLES.includes(m.style) ? m.style : "casa",
+          color: Math.max(0, Math.min(5, m.color | 0)), size, access: "aberto", items: [], boughtAt: Date.now(),
+          paid: total, iptuDue: Date.now() + WEEK, debtSince: null,
+        };
+        a.lot = k;
+        dirty = true;
+        send(ws, me(p));
+        lotUpdate(k);
+        send(ws, { t: "toast", msg: "Parabéns! O lugar é seu. Toque na porta para entrar." });
+        maybeExpand();
+        break;
+      }
+      case "lot_settings": {
+        const L = a.lot && db.lots[a.lot];
+        if (!L) return;
+        if (m.name !== undefined) L.name = cleanName(m.name, 24, L.name);
+        if (ACCESS.includes(m.access)) L.access = m.access;
+        if (STYLES.includes(m.style)) L.style = m.style;
+        if (m.color !== undefined) L.color = Math.max(0, Math.min(5, m.color | 0));
+        dirty = true;
+        lotUpdate(a.lot);
+        send(ws, { t: "toast", msg: "Lugar atualizado" });
+        break;
+      }
+      case "resize": {
+        const L = a.lot && db.lots[a.lot];
+        if (!L || !SIZES[m.size]) return;
+        const cost = SIZES[m.size].extra - SIZES[L.size].extra;
+        if (cost < 0) return err("Por enquanto só dá pra aumentar");
+        if (cost === 0) return;
+        if (a.coins < cost) return err(`Faltam ${cost - a.coins} moedas`);
+        a.coins -= cost;
+        L.size = m.size;
+        dirty = true;
+        send(ws, me(p));
+        const r = rooms.get("lot:" + a.lot);
+        if (r) for (const o of [...r.players]) joinLot(o, a.lot);
+        lotUpdate(a.lot);
+        break;
+      }
+      case "pay_iptu": {
+        const L = a.lot && db.lots[a.lot];
+        if (!L) return;
+        rulesTick();
+        send(ws, me(p));
+        send(ws, { t: "toast", msg: L.debtSince ? "Ainda faltam moedas para o IPTU" : "IPTU em dia" });
+        lotUpdate(a.lot);
+        break;
+      }
+      case "lot_info": {
+        const L = a.lot && db.lots[a.lot];
+        if (!L) return send(ws, { t: "lot_info", has: false });
+        const [cx, cy] = a.lot.split(",").map(Number);
+        send(ws, { t: "lot_info", has: true, lot: lotSummary(a.lot), iptuDue: L.iptuDue, debtSince: L.debtSince, now: Date.now(),
+          refund: Math.floor(L.paid / 2), sizes: SIZES, ring: ring(cx, cy) });
+        break;
+      }
+      case "release_lot": { // devolve o lote pro jogo por metade do que pagou (mercado entre jogadores vem depois)
+        const L = a.lot && db.lots[a.lot];
+        if (!L) return;
+        const refund = Math.floor(L.paid / 2);
+        const k = a.lot;
+        reclaimLot(k, "");
+        a.coins += refund;
+        send(ws, me(p));
+        send(ws, { t: "toast", msg: `Lote devolvido. +${refund} moedas e os móveis voltaram pro inventário.` });
+        break;
+      }
+      // ----- moveis dentro do proprio lugar -----
+      case "place": {
+        const L = a.lot && db.lots[a.lot];
+        if (!L || p.room !== "lot:" + a.lot) return;
+        const n = SIZES[L.size].n;
+        const x = m.x | 0, y = m.y | 0, rot = m.rot === 1 ? 1 : 0;
+        if (x < 0 || y < 0 || x >= n || y >= n || (x === 0 && y === 3)) return err("Não dá pra colocar aí");
+        let it = L.items.find((i) => i.uid === m.uid);
+        if (L.items.some((i) => i.x === x && i.y === y && i !== it)) return err("Já tem um móvel aí");
+        if (!it) { // vindo do inventario
+          const idx = a.inv.findIndex((i) => i.kind === m.kind);
+          if (idx < 0) return err("Você não tem esse móvel");
+          if (L.items.length >= 200) return err("Limite de móveis do lugar");
+          const inv = a.inv.splice(idx, 1)[0];
+          it = { uid: inv.uid, kind: inv.kind, x, y, rot };
+          L.items.push(it);
+          send(ws, me(p));
+        } else { it.x = x; it.y = y; it.rot = rot; }
+        dirty = true;
+        broadcastRoom(rooms.get(p.room), { t: "place", item: it });
+        break;
+      }
+      case "pick": {
+        const L = a.lot && db.lots[a.lot];
+        if (!L || p.room !== "lot:" + a.lot) return;
+        const idx = L.items.findIndex((i) => i.uid === m.uid);
+        if (idx < 0) return;
+        const it = L.items.splice(idx, 1)[0];
+        a.inv.push({ uid: it.uid, kind: it.kind });
+        dirty = true;
+        send(ws, me(p));
+        broadcastRoom(rooms.get(p.room), { t: "pick", uid: it.uid });
+        break;
+      }
+      case "ping": send(ws, { t: "pong", online: clients.size }); break;
+    }
+  });
+
+  ws.on("close", () => { if (p.acc) { p.acc.lastSeen = Date.now(); dirty = true; } leaveRoom(ws); clients.delete(ws); });
+  ws.on("error", () => {});
+});
+
+setInterval(() => { for (const p of clients.values()) p.msgs = 0; }, 10000);
+setInterval(() => {
+  for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); }
+}, 30000);
+
+server.listen(PORT, () => console.log("GoVila servidor v2 na porta", PORT));
