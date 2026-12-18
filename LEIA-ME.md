@@ -1,4 +1,4 @@
-# Servidor do GoVila v0.2 (separado do Sinucou)
+# Servidor do GoVila v0.3 (separado do Sinucou)
 
 Serviço próprio no Render. Não usa nada do serviço, da branch nem dos dados do "sinucou".
 
@@ -26,3 +26,8 @@ Render reinicia ou quando você publica uma versão nova.
   vão para o inventário do dono.
 - A cidade abre um anel novo quando 80% dos lotes estão ocupados.
 - Devolver o lote ao jogo devolve metade do valor pago. Móveis não são revendidos pro jogo.
+
+## Conta de teste do dono (moedas)
+No Render, em govila > Environment, adicione a variável ADMIN_IDS com o seu ID
+(aparece em "Meu lugar" no jogo). Essa conta entra sempre com pelo menos 50.000 moedas
+e pode usar no chat: /moedas 100000

@@ -28,7 +28,18 @@ const ACCESS = ["aberto", "campainha", "trancado"];
 const SHOP = {
   cadeira: 10, mesa: 15, sofa: 30, planta: 8, luminaria: 12, tapete: 10, cama: 40, tv: 35, estante: 25,
   geladeira: 30, aquario: 60, jukebox: 45, fliperama: 50, trono: 200, banco: 20, barraca: 80,
+  refri: 40, flores: 12, arbusto: 10, poste: 25, pinheiro: 30, gramado: 3,
 };
+const ADMIN_IDS = String(process.env.ADMIN_IDS || "").split(",").map((x) => x.trim()).filter(Boolean);
+const LOOK_MAX = { skin: 6, hair: 8, shirt: 8, pants: 6, shoes: 6, face: 6, hair_style: 6, hat: 5, glasses: 3, shirt_style: 4, pants_style: 3 };
+function cleanLook(L) {
+  const o = {};
+  for (const k of Object.keys(LOOK_MAX)) o[k] = Math.max(0, Math.min(LOOK_MAX[k] - 1, (L && +L[k]) | 0));
+  return o;
+}
+const USE = { tv: "toggle", luminaria: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look" };
+const EMOTES = ["", "wave", "kiss", "jump", "laugh", "dance1", "dance2", "dance3", "dance4"];
+const PRACA_N = 26;
 const ring = (cx, cy) => Math.max(Math.abs(cx), Math.abs(cy));
 const lotPrice = (r) => (r <= 1 ? 2000 : r === 2 ? 1000 : r === 3 ? 500 : 300);
 const lotIptu = (r) => (r <= 1 ? 100 : r === 2 ? 60 : r === 3 ? 30 : 15);
@@ -45,10 +56,10 @@ const cleanName = (n, max = 16, def = "Visitante") => filterText(n, 40).replace(
 const hash = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
 
 // ---------- dados ----------
-let db = { version: 2, rings: START_RINGS, itemN: 0, accounts: {}, lots: {} };
+let db = { version: 2, rings: START_RINGS, itemN: 0, accounts: {}, lots: {}, pracaStates: {} };
 try {
   const raw = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
-  if (raw.version === 2) db = raw;
+  if (raw.version === 2) db = Object.assign(db, raw);
   console.log("dados carregados:", Object.keys(db.accounts).length, "contas,", Object.keys(db.lots).length, "lotes");
 } catch (e) { console.log("sem dados salvos ainda"); }
 let dirty = false;
@@ -241,8 +252,8 @@ wss.on("connection", (ws) => {
         for (const [ows, op] of clients) if (ows !== ws && op.id === id) { leaveRoom(ows); clients.delete(ows); ows.terminate(); }
         p.id = id; p.acc = acc;
         acc.name = cleanName(m.name);
-        const L = m.look || {};
-        acc.look = { skin: +L.skin | 0, hair: +L.hair | 0, shirt: +L.shirt | 0, pants: +L.pants | 0 };
+        acc.look = cleanLook(m.look);
+        if (ADMIN_IDS.includes(id) && acc.coins < 50000) acc.coins = 50000; // conta de teste do dono
         acc.lastSeen = Date.now();
         const today = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10); // dia em Brasilia
         let bonus = 0;
@@ -257,6 +268,7 @@ wss.on("connection", (ws) => {
       case "city": { // sair de um interior / voltar pra rua
         let pos = { x: 4, y: 4 };
         if (p.room && p.room.startsWith("lot:")) pos = doorOfLot(p.room.slice(4));
+        if (p.room === "praca") pos = { x: 1, y: 3 };
         joinCity(ws, pos.x, pos.y);
         break;
       }
@@ -270,6 +282,18 @@ wss.on("connection", (ws) => {
       }
       case "enter": {
         const k = String(m.lot || "");
+        if (k === "praca") {
+          leaveRoom(ws);
+          const r = getRoom("praca");
+          if (r.players.size >= 80) return err("A praça está lotada");
+          p.room = "praca"; p.x = 0; p.y = 13;
+          r.players.add(ws);
+          const players = [];
+          for (const o of r.players) { const op = clients.get(o); if (op && o !== ws) players.push(pub(op)); }
+          send(ws, { t: "room", id: "praca", lot: "praca", name: "Praça Central", owner: "", access: "aberto", w: PRACA_N, h: PRACA_N, floor: "praca", items: [], states: db.pracaStates, players, you: pub(p) });
+          broadcastRoom(r, { t: "pjoin", p: pub(p) }, ws);
+          return;
+        }
         const L = db.lots[k];
         if (!L) return err("Esse lote está à venda");
         const r = rooms.get("lot:" + k);
@@ -294,7 +318,7 @@ wss.on("connection", (ws) => {
       case "move": {
         if (!p.room) return;
         const x = m.x | 0, y = m.y | 0;
-        if (p.room === "city" ? !inCity(x, y) : (x < 0 || y < 0 || x > 20 || y > 20)) return;
+        if (p.room === "city" ? !inCity(x, y) : (x < 0 || y < 0 || x > 30 || y > 30)) return;
         p.x = x; p.y = y;
         broadcastRoom(rooms.get(p.room), { t: "pmove", id: p.id, x, y }, ws);
         break;
@@ -303,13 +327,52 @@ wss.on("connection", (ws) => {
         const now = Date.now();
         if (!p.room || now - p.lastChat < 700) return;
         p.lastChat = now;
-        const text = filterText(m.text);
+        const raw = String(m.text || "");
+        if (ADMIN_IDS.includes(p.id) && raw.startsWith("/moedas ")) { // comando de teste do dono
+          a.coins = Math.max(0, Math.min(10000000, parseInt(raw.slice(8)) || 0));
+          dirty = true;
+          send(ws, me(p));
+          return send(ws, { t: "toast", msg: "Moedas ajustadas" });
+        }
+        const text = filterText(raw);
         if (text) broadcastRoom(rooms.get(p.room), { t: "chat", id: p.id, text });
         break;
       }
       case "emote": {
-        const e = ["wave", "dance", "jump"].includes(m.e) ? m.e : null;
-        if (e && p.room) broadcastRoom(rooms.get(p.room), { t: "emote", id: p.id, e }, ws);
+        const e = EMOTES.includes(m.e) ? m.e : null;
+        if (e !== null && p.room) broadcastRoom(rooms.get(p.room), { t: "emote", id: p.id, e }, ws);
+        break;
+      }
+      case "look": {
+        a.look = cleanLook(m.look);
+        dirty = true;
+        if (p.room) broadcastRoom(rooms.get(p.room), { t: "plook", id: p.id, look: a.look }, ws);
+        break;
+      }
+      case "use": {
+        if (!p.room) return;
+        const uid = String(m.uid || "");
+        let kind = null, item = null;
+        if (p.room === "praca") {
+          if (!/^(pc|dc)\d+$/.test(uid)) return;
+          kind = String(m.kind || "");
+        } else if (p.room.startsWith("lot:")) {
+          const L = db.lots[p.room.slice(4)];
+          item = L && L.items.find((i) => i.uid === uid);
+          if (!item) return;
+          kind = item.kind;
+        } else return;
+        const u = USE[kind];
+        if (!u) return;
+        if (u === "toggle") {
+          let st;
+          if (item) { st = item.state === 0 ? 1 : 0; item.state = st; }
+          else { st = db.pracaStates[uid] === 0 ? 1 : 0; db.pracaStates[uid] = st; }
+          dirty = true;
+          broadcastRoom(rooms.get(p.room), { t: "state", uid, state: st });
+        } else {
+          broadcastRoom(rooms.get(p.room), { t: "used", id: p.id, uid, act: u, score: Math.floor(Math.random() * 9000) + 500 });
+        }
         break;
       }
       case "search": {
@@ -431,7 +494,7 @@ wss.on("connection", (ws) => {
           if (idx < 0) return err("Você não tem esse móvel");
           if (L.items.length >= 200) return err("Limite de móveis do lugar");
           const inv = a.inv.splice(idx, 1)[0];
-          it = { uid: inv.uid, kind: inv.kind, x, y, rot };
+          it = { uid: inv.uid, kind: inv.kind, x, y, rot, state: 1 };
           L.items.push(it);
           send(ws, me(p));
         } else { it.x = x; it.y = y; it.rot = rot; }
