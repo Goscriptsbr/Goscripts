@@ -29,6 +29,7 @@ const SHOP = {
   cadeira: 10, mesa: 15, sofa: 30, planta: 8, luminaria: 12, tapete: 10, cama: 40, tv: 35, estante: 25,
   geladeira: 30, aquario: 60, jukebox: 45, fliperama: 50, trono: 200, banco: 20, barraca: 80,
   refri: 40, flores: 12, arbusto: 10, poste: 25, pinheiro: 30, gramado: 3,
+  banco2: 35, sofa2: 55, barraca_frutas: 90, suco: 90, arbusto_flor: 14, cerca_viva: 12, mato: 4, samambaia: 16, cacto: 12,
   moeda1: 1, moeda5: 5, moeda10: 10, moeda20: 20, moeda50: 50, moeda100: 100,
 };
 const ADMIN_IDS = String(process.env.ADMIN_IDS || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -39,10 +40,19 @@ function cleanLook(L) {
   for (const k of Object.keys(LOOK_MAX)) o[k] = Math.max(0, Math.min(LOOK_MAX[k] - 1, (L && +L[k]) | 0));
   return o;
 }
-const USE = { tv: "toggle", luminaria: "toggle", poste: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look" };
+const USE = { tv: "toggle", luminaria: "toggle", poste: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look", barraca_frutas: "eat", suco: "juice" };
+const FRUITS = ["maca", "laranja", "banana", "uva", "melancia", "morango", "abacaxi", "manga"];
+const FOOT = { banco2: [2, 1], sofa2: [2, 1] };
+function foot(kind, x, y, rot) {
+  const f = FOOT[kind] || [1, 1];
+  const nu = rot === 1 ? f[1] : f[0], nv = rot === 1 ? f[0] : f[1];
+  const out = [];
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) out.push((x + i) + "," + (y + j));
+  return out;
+}
 const EMOTES = ["", "wave", "kiss", "jump", "laugh", "dance1", "dance2", "dance3", "dance4"];
 const PRACA_N = 26;
-const VERSION_TXT = "v0.5";
+const VERSION_TXT = "v0.6";
 const OWNER_HASH = "f68d730312fabec3cdf0f6208dccfed2e4f0d91539b76965dec4f78245414af3"; // codigo do dono (so o dono sabe o codigo)
 const ring = (cx, cy) => Math.max(Math.abs(cx), Math.abs(cy));
 const lotPrice = (r) => (r <= 1 ? 2000 : r === 2 ? 1000 : r === 3 ? 500 : 300);
@@ -375,8 +385,8 @@ wss.on("connection", (ws) => {
         if (!p.room || now - p.lastChat < 700) return;
         p.lastChat = now;
         const raw = String(m.text || "");
-        if (raw.startsWith("/dono ")) { // vira dono (conta de teste) com o codigo secreto
-          if (hash(raw.slice(6).trim()) === OWNER_HASH) {
+        if (raw.trim().toLowerCase().startsWith("/dono")) { // vira dono (conta de teste) com o codigo secreto
+          if (hash(raw.trim().slice(5).trim().toLowerCase()) === OWNER_HASH) {
             a.owner = true;
             if (a.coins < 50000) a.coins = 50000;
             dirty = true;
@@ -428,7 +438,8 @@ wss.on("connection", (ws) => {
           dirty = true;
           broadcastRoom(rooms.get(p.room), { t: "state", uid, state: st });
         } else {
-          broadcastRoom(rooms.get(p.room), { t: "used", id: p.id, uid, act: u, score: Math.floor(Math.random() * 9000) + 500 });
+          broadcastRoom(rooms.get(p.room), { t: "used", id: p.id, uid, act: u, score: Math.floor(Math.random() * 9000) + 500,
+            what: FRUITS[Math.floor(Math.random() * FRUITS.length)] });
         }
         break;
       }
@@ -611,9 +622,16 @@ wss.on("connection", (ws) => {
         if (!L || p.room !== "lot:" + a.lot) return;
         const n = SIZES[L.size].n;
         const x = m.x | 0, y = m.y | 0, rot = m.rot === 1 ? 1 : 0;
-        if (x < 0 || y < 0 || x >= n || y >= n || (x === 0 && y === 3)) return err("Não dá pra colocar aí");
         let it = L.items.find((i) => i.uid === m.uid);
-        if (L.items.some((i) => i.x === x && i.y === y && i !== it)) return err("Já tem um móvel aí");
+        const kindP = it ? it.kind : String(m.kind || "");
+        const tiles = foot(kindP, x, y, rot);
+        for (const tk of tiles) {
+          const [tx, ty] = tk.split(",").map(Number);
+          if (tx < 0 || ty < 0 || tx >= n || ty >= n || (tx === 0 && ty === 3)) return err("Não dá pra colocar aí");
+        }
+        const busy = new Set();
+        for (const o of L.items) if (o !== it) for (const tk of foot(o.kind, o.x, o.y, o.rot || 0)) busy.add(tk);
+        if (tiles.some((tk) => busy.has(tk))) return err("Já tem um móvel aí");
         if (!it) { // vindo do inventario
           const tr = tradeOf(p.id);
           const idx = a.inv.findIndex((i) => i.kind === m.kind && !(tr && tr.offer[p.id].includes(i.uid)));
