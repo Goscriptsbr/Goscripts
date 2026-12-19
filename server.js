@@ -40,7 +40,7 @@ function cleanLook(L) {
   for (const k of Object.keys(LOOK_MAX)) o[k] = Math.max(0, Math.min(LOOK_MAX[k] - 1, (L && +L[k]) | 0));
   return o;
 }
-const USE = { tv_grande: "toggle", tv: "toggle", luminaria: "toggle", poste: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look", barraca_frutas: "eat", suco: "juice" };
+const USE = { tv_grande: "toggle", tv: "toggle", luminaria: "toggle", poste: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look", barraca_frutas: "eat", barraca: "eat", suco: "juice" };
 const FRUITS = ["maca", "laranja", "banana", "uva", "melancia", "morango", "abacaxi", "manga"];
 const FOOT = { banco2: [2, 1], sofa2: [2, 1], cama: [1, 2], cama_casal: [2, 2], tv_grande: [2, 1] };
 const ROT4 = ["cadeira", "sofa", "banco", "banco2", "sofa2", "trono"];
@@ -53,7 +53,7 @@ function foot(kind, x, y, rot) {
 }
 const EMOTES = ["", "wave", "kiss", "jump", "laugh", "dance1", "dance2", "dance3", "dance4"];
 const PRACA_N = 26;
-const VERSION_TXT = "v0.7";
+const VERSION_TXT = "v0.9";
 const OWNER_HASH = "f68d730312fabec3cdf0f6208dccfed2e4f0d91539b76965dec4f78245414af3"; // codigo do dono (so o dono sabe o codigo)
 const ring = (cx, cy) => Math.max(Math.abs(cx), Math.abs(cy));
 const lotPrice = (r) => (r <= 1 ? 2000 : r === 2 ? 1000 : r === 3 ? 500 : 300);
