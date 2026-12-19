@@ -34,6 +34,14 @@ const SHOP = {
 };
 const ADMIN_IDS = String(process.env.ADMIN_IDS || "").split(",").map((x) => x.trim()).filter(Boolean);
 const LOOK_MAX = { body: 2, skin: 6, hair: 14, shirt: 16, pants: 12, shoes: 8, face: 8, makeup: 5, hair_style: 14, hat: 7, glasses: 4, acc: 7, shirt_style: 10, pants_style: 7, shoes_style: 4 };
+const TRADE_MIN_ONLINE = 60 * 60;        // 1h jogando
+const TRADE_MIN_AGE = 2 * DAY;            // conta com pelo menos 2 dias
+function canTrade(acc) {
+  if (!acc) return false;
+  if (acc.owner || ADMIN_IDS.includes(acc.id)) return true;
+  return (acc.onlineSecs || 0) >= TRADE_MIN_ONLINE && Date.now() - (acc.createdAt || 0) >= TRADE_MIN_AGE;
+}
+const TRADE_RULE_MSG = "Para negociar, a conta precisa ter 2 dias e 1 hora de jogo (proteção contra contas falsas).";
 const COIN_VALUE = { moeda1: 1, moeda5: 5, moeda10: 10, moeda20: 20, moeda50: 50, moeda100: 100 };
 function cleanLook(L) {
   const o = {};
@@ -53,7 +61,7 @@ function foot(kind, x, y, rot) {
 }
 const EMOTES = ["", "wave", "kiss", "jump", "laugh", "dance1", "dance2", "dance3", "dance4"];
 const PRACA_N = 26;
-const VERSION_TXT = "v0.9";
+const VERSION_TXT = "v1.0";
 const OWNER_HASH = "f68d730312fabec3cdf0f6208dccfed2e4f0d91539b76965dec4f78245414af3"; // codigo do dono (so o dono sabe o codigo)
 const ring = (cx, cy) => Math.max(Math.abs(cx), Math.abs(cy));
 const lotPrice = (r) => (r <= 1 ? 2000 : r === 2 ? 1000 : r === 3 ? 500 : 300);
@@ -180,7 +188,8 @@ function joinLot(ws, k) {
   r.players.add(ws);
   const players = [];
   for (const o of r.players) { const op = clients.get(o); if (op && o !== ws) players.push(pub(op)); }
-  send(ws, { t: "room", id: r.id, lot: k, name: L.name, owner: L.owner, access: L.access, w: n, h: n, floor: "madeira", items: L.items, players, you: pub(p) });
+  const oacc = db.accounts[L.owner];
+  send(ws, { t: "room", id: r.id, lot: k, name: L.name, owner: L.owner, ownerName: oacc ? oacc.name : "?", access: L.access, w: n, h: n, floor: "madeira", items: L.items, players, you: pub(p) });
   broadcastRoom(r, { t: "pjoin", p: pub(p) }, ws);
   lotUpdate(k);
 }
@@ -228,7 +237,7 @@ setTimeout(rulesTick, 5000);
 
 // moedas por estar online
 setInterval(() => {
-  for (const [ws, p] of clients) if (p.acc) { p.acc.coins += ONLINE_BONUS; dirty = true; send(ws, me(p)); }
+  for (const [ws, p] of clients) if (p.acc) { p.acc.coins += ONLINE_BONUS; p.acc.onlineSecs = (p.acc.onlineSecs || 0) + 120; dirty = true; send(ws, me(p)); }
 }, 120000);
 
 // ---------- trocas entre jogadores ----------
@@ -448,6 +457,8 @@ wss.on("connection", (ws) => {
         const to = String(m.to || "");
         const s2 = sessionOf(to);
         if (!s2 || s2.p.room !== p.room || to === p.id) return err("A pessoa precisa estar no mesmo lugar que você");
+        if (!canTrade(a)) return err(TRADE_RULE_MSG);
+        if (!canTrade(s2.p.acc)) return err("Essa pessoa ainda não pode negociar (conta muito nova).");
         if (tradeOf(p.id) || tradeOf(to)) return err("Alguém já está numa troca");
         send(s2.ws, { t: "trade_ask", from: p.id, name: a.name });
         send(ws, { t: "toast", msg: "Pedido de troca enviado…" });
@@ -458,6 +469,7 @@ wss.on("connection", (ws) => {
         const s2 = sessionOf(from);
         if (!s2) return;
         if (!m.ok) return send(s2.ws, { t: "toast", msg: `${a.name} recusou a troca` });
+        if (!canTrade(a) || !canTrade(s2.p.acc)) return err(TRADE_RULE_MSG);
         if (tradeOf(p.id) || tradeOf(from)) return err("Alguém já está numa troca");
         const t = { id: ++tradeN, a: from, b: p.id, offer: { [from]: [], [p.id]: [] }, acc: {}, conf: {} };
         trades.set(t.id, t);
@@ -528,6 +540,7 @@ wss.on("connection", (ws) => {
       case "buy": {
         const price = SHOP[m.kind];
         if (!price) return;
+        if (COIN_VALUE[m.kind] && !canTrade(a)) return err("Moedas colecionáveis liberam depois de 2 dias e 1 hora de jogo.");
         if (a.coins < price) return err("Moedas insuficientes");
         if (a.inv.length >= 500) return err("Inventário cheio");
         a.coins -= price;
