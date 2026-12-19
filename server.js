@@ -29,7 +29,7 @@ const SHOP = {
   cadeira: 10, mesa: 15, sofa: 30, planta: 8, luminaria: 12, tapete: 10, cama: 40, tv: 35, estante: 25,
   geladeira: 30, aquario: 60, jukebox: 45, fliperama: 50, trono: 200, banco: 20, barraca: 80,
   refri: 40, flores: 12, arbusto: 10, poste: 25, pinheiro: 30, gramado: 3,
-  banco2: 35, sofa2: 55, barraca_frutas: 90, suco: 90, arbusto_flor: 14, cerca_viva: 12, mato: 4, samambaia: 16, cacto: 12,
+  banco2: 35, sofa2: 55, cama_casal: 80, tv_grande: 70, barraca_frutas: 90, suco: 90, arbusto_flor: 14, cerca_viva: 12, mato: 4, samambaia: 16, cacto: 12,
   moeda1: 1, moeda5: 5, moeda10: 10, moeda20: 20, moeda50: 50, moeda100: 100,
 };
 const ADMIN_IDS = String(process.env.ADMIN_IDS || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -40,19 +40,20 @@ function cleanLook(L) {
   for (const k of Object.keys(LOOK_MAX)) o[k] = Math.max(0, Math.min(LOOK_MAX[k] - 1, (L && +L[k]) | 0));
   return o;
 }
-const USE = { tv: "toggle", luminaria: "toggle", poste: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look", barraca_frutas: "eat", suco: "juice" };
+const USE = { tv_grande: "toggle", tv: "toggle", luminaria: "toggle", poste: "toggle", jukebox: "toggle", fonte: "toggle", fontegrande: "toggle", refri: "drink", geladeira: "drink", fliperama: "play", aquario: "look", barraca_frutas: "eat", suco: "juice" };
 const FRUITS = ["maca", "laranja", "banana", "uva", "melancia", "morango", "abacaxi", "manga"];
-const FOOT = { banco2: [2, 1], sofa2: [2, 1] };
+const FOOT = { banco2: [2, 1], sofa2: [2, 1], cama: [1, 2], cama_casal: [2, 2], tv_grande: [2, 1] };
+const ROT4 = ["cadeira", "sofa", "banco", "banco2", "sofa2", "trono"];
 function foot(kind, x, y, rot) {
   const f = FOOT[kind] || [1, 1];
-  const nu = rot === 1 ? f[1] : f[0], nv = rot === 1 ? f[0] : f[1];
+  const nu = rot % 2 === 1 ? f[1] : f[0], nv = rot % 2 === 1 ? f[0] : f[1];
   const out = [];
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) out.push((x + i) + "," + (y + j));
   return out;
 }
 const EMOTES = ["", "wave", "kiss", "jump", "laugh", "dance1", "dance2", "dance3", "dance4"];
 const PRACA_N = 26;
-const VERSION_TXT = "v0.6";
+const VERSION_TXT = "v0.7";
 const OWNER_HASH = "f68d730312fabec3cdf0f6208dccfed2e4f0d91539b76965dec4f78245414af3"; // codigo do dono (so o dono sabe o codigo)
 const ring = (cx, cy) => Math.max(Math.abs(cx), Math.abs(cy));
 const lotPrice = (r) => (r <= 1 ? 2000 : r === 2 ? 1000 : r === 3 ? 500 : 300);
@@ -621,9 +622,11 @@ wss.on("connection", (ws) => {
         const L = a.lot && db.lots[a.lot];
         if (!L || p.room !== "lot:" + a.lot) return;
         const n = SIZES[L.size].n;
-        const x = m.x | 0, y = m.y | 0, rot = m.rot === 1 ? 1 : 0;
+        const x = m.x | 0, y = m.y | 0;
+        let rot = [0, 1, 2, 3].includes(m.rot) ? m.rot : 0;
         let it = L.items.find((i) => i.uid === m.uid);
         const kindP = it ? it.kind : String(m.kind || "");
+        if (rot >= 2 && !ROT4.includes(kindP)) rot = rot % 2;
         const tiles = foot(kindP, x, y, rot);
         for (const tk of tiles) {
           const [tx, ty] = tk.split(",").map(Number);
