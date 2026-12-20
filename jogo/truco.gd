@@ -63,6 +63,17 @@ var played_all: Array = []      # cartas já jogadas nesta mão (para a IA conta
 var fold_by := -1               # 2x2: quem pediu para correr (o parceiro decide: DEIXA COMIGO ou CORRE TAMBÉM)
 var mate_p := -1.0              # 2x2 contra IA: o que o seu parceiro acha da mão quando pedem truco
 var btn_corre: Button
+# sinais do truco (2x2): só o parceiro vê. Zap = piscada, Copas = sobrancelha, Espada = boca torta,
+# Ouros = língua, 3 = três dedos, fraco = cara feia
+const SIG := {"zap": ["Zap", "piscou"], "copas": ["Copas", "levantou a sobrancelha"], "espada": ["Espada", "entortou a boca"],
+	"ouros": ["Ouros", "mostrou a língua"], "tres": ["Tenho 3", "mostrou 3 dedos"], "fraco": ["Tô fraco", "fez cara feia"]}
+const SIG_ORDER := ["zap", "copas", "espada", "ouros", "tres", "fraco"]
+var sigs: Array = []            # sinais na tela: {from, k, t, id}
+var sig_of: Dictionary = {}     # nesta mão: assento -> sinal que mandou ao parceiro
+var sig_id := 0
+var seen_sig := 0
+var sig_sent := 0               # quantos sinais eu mandei nesta mão
+var btn_sig: Button
 var rng_ai := RandomNumberGenerator.new()
 var tut_hand := 0
 
@@ -213,6 +224,10 @@ func new_hand() -> void:
 	played_all = []
 	fold_by = -1
 	mate_p = -1.0
+	sig_of = {}
+	sig_sent = 0
+	if not sim and n == 4 and not tut and netmode != "guest":
+		_later(1.4, _ai_signals)
 	starter = (dealer + 1) % n
 	turn = starter
 	phase = "play"
@@ -570,10 +585,21 @@ func choose_card(seat: int) -> int:
 	order.sort_custom(func(a, b): return power(h[a]) < power(h[b]))
 	if plays.is_empty():
 		if results.is_empty():
+			# o parceiro tem manilha (sinal): sai com a mais fraca e deixa ele fazer
+			if n == 4 and sig_of.has((seat + 2) % n) and _sig_card(str(sig_of[(seat + 2) % n])).size() > 0:
+				return order[0]
 			return order[order.size() / 2] if h.size() == 3 else order[0]
 		if results[results.size() - 1] == team(seat):
 			return order[order.size() - 1]
 		return order[order.size() - 1]
+	# 1ª rodada, o parceiro avisou que tem manilha e ainda vai jogar: deixa a rodada com ele
+	if n == 4 and results.is_empty() and sig_of.has((seat + 2) % n) and _sig_card(str(sig_of[(seat + 2) % n])).size() > 0:
+		var mate_played := false
+		for p in plays:
+			if int(p.seat) == (seat + 2) % n:
+				mate_played = true
+		if not mate_played:
+			return order[0]
 	var best_opp := _table_best_opp(seat)
 	var best_mine := -1
 	for p in plays:
@@ -684,6 +710,9 @@ func _build_ui() -> void:
 	btn_truco = ui.mk_btn("TRUCO!", 190, 70, Color("c0392b"), 32)
 	btn_truco.pressed.connect(act_ask)
 	add_child(btn_truco)
+	btn_sig = ui.mk_btn("SINAL", 150, 52, Color("2c3e66"), 22)
+	btn_sig.pressed.connect(_sig_picker)
+	add_child(btn_sig)
 	btn_corre = ui.mk_btn("CORRER", 190, 52, Color("4a2a30"), 22)
 	btn_corre.pressed.connect(_ask_fold)
 	add_child(btn_corre)
@@ -710,6 +739,7 @@ func _layout() -> void:
 	var h := size.y
 	btn_truco.position = Vector2(w - 220, h - 200)
 	btn_corre.position = Vector2(w - 220, h - 266)
+	btn_sig.position = Vector2(24, h - 300)
 	btn_enc.position = Vector2(w - 220, h - 118)
 	btn_exit.position = Vector2(w - 140, 16)
 	modal.position = (size - modal.size) / 2.0
@@ -721,6 +751,7 @@ func _refresh() -> void:
 	var my_turn := phase == "play" and turn == 0
 	btn_truco.visible = can_raise(0)
 	btn_corre.visible = can_fold(0)
+	btn_sig.visible = n == 4 and not tut and phase == "play" and sig_sent < 3 and hands.size() > 0 and (hands[0] as Array).size() > 0
 	if value < 12:
 		btn_truco.text = CALL[STEP[value]]
 	btn_enc.visible = my_turn and results.size() >= 1 and not ferro
@@ -917,6 +948,31 @@ func win_chance(seat: int, opp_forte := false, parceiro_fraco := false, samples 
 	for pl in plays:
 		cur.append([int(pl.seat), -1 if (pl.hid and not ferro) else power(pl.c)])
 	var mate := (seat + 2) % n
+	# o parceiro fez sinal: a IA conta com essa carta (ou com a mão fraca dele)
+	var forced: Array = []
+	if n == 4 and sig_of.has(mate) and (hands[mate] as Array).size() > 0:
+		var sk: String = sig_of[mate]
+		if sk == "fraco":
+			parceiro_fraco = true
+		else:
+			var sc := _sig_card(sk)
+			if sc.is_empty():
+				# "tenho 3": um 3 qualquer que ainda não saiu
+				for s5 in 4:
+					if not known.has("9_%d" % s5) and int(manilha_rank()) != 9:
+						sc = {"r": 9, "s": s5}
+						break
+			if not sc.is_empty() and not known.has("%d_%d" % [int(sc.r), int(sc.s)]):
+				var still := true
+				for pa in played_all:
+					if int(pa.seat) == mate and int(pa.c.r) == int(sc.r) and int(pa.c.s) == int(sc.s):
+						still = false
+				if still:
+					var pw := power(sc)
+					var pi := pool.find(pw)
+					if pi >= 0:
+						pool.remove_at(pi)
+						forced.append(pw)
 	var wins := 0.0
 	for it in samples:
 		# embaralha só o começo do monte (o que vai ser usado)
@@ -931,6 +987,8 @@ func win_chance(seat: int, opp_forte := false, parceiro_fraco := false, samples 
 			var k: int = (hands[s4] as Array).size()
 			if k == 0:
 				continue
+			if s4 == mate and not forced.is_empty():
+				k -= forced.size()
 			var extra := 0
 			if opp_forte and team(s4) != tm and rng_ai.randf() < 0.65:
 				extra = 2
@@ -951,6 +1009,8 @@ func win_chance(seat: int, opp_forte := false, parceiro_fraco := false, samples 
 				take = take.slice(take.size() - k)      # adversário fica com as melhores
 			elif extra > 0:
 				take = take.slice(0, k)                 # parceiro fraco fica com as piores
+			if s4 == mate and not forced.is_empty():
+				take.append_array(forced)
 			hs[s4] = take
 		var r := _sim_hand(hs, results.duplicate(), cur.duplicate(true), turn, starter)
 		if r == tm:
@@ -1207,6 +1267,8 @@ func net_action(d: Dictionary, peer: int = 2) -> void:
 		"onze":
 			if phase == "onze" and onze == st % 2:
 				_onze_choice(str(d.c))
+		"sig":
+			sig_send(st, str(d.get("k", "")))
 		"fold":
 			fold_request(st)
 		"foldr":
@@ -1242,6 +1304,11 @@ func guest_snapshot(v: int = 1) -> Dictionary:
 	var bl := []
 	for b in bubbles:
 		bl.append({"seat": _rs(int(b.seat), v), "txt": b.txt, "id": b.id})
+	var sg := []
+	if n == 4:
+		for q in sigs:
+			if int(q.from) == (v + 2) % n:
+				sg.append({"seat": _rs(int(q.from), v), "k": q.k, "id": q.id})
 	var counts := []
 	var nm := []
 	for r in n:
@@ -1257,7 +1324,7 @@ func guest_snapshot(v: int = 1) -> Dictionary:
 		"results": res, "plays": pl, "last": lp, "hand": hands[v], "counts": counts, "partner": partner, "lr": _rt(last_raiser, v),
 		"asker": _rt(asker, v), "pending": pending, "onze": _rt(onze, v), "ferro": ferro, "winner": _rt(winner, v),
 		"msg": _msg_for(v), "bub": bl, "names": nm, "tl": tl, "ws": _rs(ws_view, v), "rw": _rs(round_win, v),
-		"qw": _rt(queda_win, v), "fb": _rs(fold_by, v)}
+		"qw": _rt(queda_win, v), "fb": _rs(fold_by, v), "sg": sg}
 
 
 func apply_snapshot(s2: Dictionary) -> void:
@@ -1295,6 +1362,12 @@ func apply_snapshot(s2: Dictionary) -> void:
 	ws_view = int(s2.get("ws", -1))
 	if str(s2.msg) != "" and str(s2.msg) != msg:
 		say(str(s2.msg))
+	for q in s2.get("sg", []):
+		if int(q.id) > seen_sig:
+			seen_sig = int(q.id)
+			if SIG.has(str(q.k)):
+				_sig_show(int(q.seat), str(q.k))
+				game.play("click", 0.8)
 	for b in s2.bub:
 		if int(b.id) > seen_bub:
 			seen_bub = int(b.id)
@@ -1326,6 +1399,10 @@ func _process(delta: float) -> void:
 		bubbles[i].t += delta
 		if bubbles[i].t > 1.8:
 			bubbles.remove_at(i)
+	for i in range(sig_view.size() - 1, -1, -1):
+		sig_view[i].t += delta
+		if sig_view[i].t > 3.8:
+			sig_view.remove_at(i)
 	_tick_timer(delta)
 	_layout()
 	queue_redraw()
@@ -1628,11 +1705,23 @@ func _draw_over() -> void:
 		var bw := 230.0 * sc
 		c.draw_style_box(sbc(Color("ffe066"), 22, Color("c0392b"), 4, 8), Rect2(bp - Vector2(bw / 2.0, 34 * sc), Vector2(bw, 60 * sc)))
 		c.draw_string(f, bp - Vector2(bw / 2.0, -10 * sc), b.txt, HORIZONTAL_ALIGNMENT_CENTER, bw, int(34 * sc), Color("8a1010"))
+	# sinais (só os que esta tela pode ver)
+	for sv in sig_view:
+		var a := clampf(3.6 - float(sv.t), 0.0, 1.0)
+		if a <= 0.0:
+			continue
+		var sp := Vector2(w / 2.0 - 360, h - 300) if int(sv.seat) == 0 else seat_hand_pos(int(sv.seat)) + Vector2(110, 84)
+		var rr := Rect2(sp - Vector2(0, 34), Vector2(230, 68))
+		c.draw_style_box(sbc(Color(0.06, 0.1, 0.2, 0.92 * a), 18, Color(0.45, 0.65, 1.0, 0.8 * a), 3), rr)
+		_draw_face(c, sp + Vector2(36, 0), 24.0, str(sv.k))
+		var who := "Você: " if int(sv.seat) == 0 else ""
+		c.draw_string(f, sp + Vector2(68, -4), who + str(SIG[sv.k][0]), HORIZONTAL_ALIGNMENT_LEFT, 160, 22, Color(1, 1, 1, a))
+		c.draw_string(f, sp + Vector2(68, 20), "sinal enviado" if int(sv.seat) == 0 else "sinal do parceiro", HORIZONTAL_ALIGNMENT_LEFT, 160, 14, Color(0.7, 0.8, 1, a))
 	if net_paused():
 		_draw_pause(w, f, c)
 	if msg_t > 0.0:
 		var a := clampf(msg_t, 0.0, 1.0)
-		var mr := Rect2(w - 300, 244, 280, 74)
+		var mr := Rect2(w - 300, 80 if n == 4 else 244, 280, 74)
 		c.draw_style_box(sbc(Color(0, 0, 0, 0.6 * a), 14, Color(0.96, 0.77, 0.26, 0.5 * a), 2), mr)
 		c.draw_multiline_string(f, mr.position + Vector2(12, 26), msg, HORIZONTAL_ALIGNMENT_CENTER, mr.size.x - 24, 17, 3, Color(1, 1, 1, a))
 
@@ -1814,3 +1903,162 @@ func _autoplay(delta: float) -> void:
 			act_ask()
 		else:
 			act_play(randi() % hands[0].size())
+
+
+# ---------------------------------------------------------------- SINAIS (2x2)
+func _sig_picker() -> void:
+	if not btn_sig.visible:
+		return
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	for k in SIG_ORDER:
+		var b: Button = ui.mk_btn("", 190, 92, Color("223354"), 20)
+		var face := Control.new()
+		face.custom_minimum_size = Vector2(190, 92)
+		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var kk: String = k
+		face.draw.connect(func():
+			_draw_face(face, Vector2(48, 46), 26.0, kk)
+			face.draw_string(ThemeDB.fallback_font, Vector2(84, 42), str(SIG[kk][0]), HORIZONTAL_ALIGNMENT_LEFT, 100, 22, Color.WHITE)
+			face.draw_string(ThemeDB.fallback_font, Vector2(84, 66), str(SIG[kk][1]).left(16), HORIZONTAL_ALIGNMENT_LEFT, 104, 13, Color(1, 1, 1, 0.6)))
+		b.add_child(face)
+		b.pressed.connect(func():
+			_close_modal()
+			act_sig(kk))
+		grid.add_child(b)
+	_modal("SINAL PRO PARCEIRO", "Só o seu parceiro vê (às vezes o adversário pega o sinal...).", [["FECHAR", Color("3b4556"), _close_modal]], grid)
+
+
+func act_sig(k: String) -> void:
+	if not SIG.has(k) or sig_sent >= 3:
+		return
+	sig_sent += 1
+	if netmode == "guest":
+		game.net.send_tact({"a": "sig", "k": k})
+		_sig_show(0, k)
+		return
+	sig_send(0, k)
+
+
+# host / local: registra o sinal; o parceiro (IA) passa a contar com ele; a tela de quem vê mostra
+func sig_send(seat: int, k: String) -> void:
+	if not SIG.has(k) or n != 4:
+		return
+	sig_of[seat] = k
+	sig_id += 1
+	sigs.append({"from": seat, "k": k, "t": 0.0, "id": sig_id})
+	if sigs.size() > 8:
+		sigs.pop_front()
+	if sim:
+		return
+	var mate := (seat + 2) % n
+	if seat == 0:
+		_sig_show(0, k)
+	elif mate == 0:
+		_sig_show(seat, k)
+		game.play("click", 0.8)
+	elif team(seat) == 1 and netmode == "" and rng_ai.randf() < 0.2:
+		# pegou o sinal do adversário!
+		say("Você pegou o sinal: %s %s pro parceiro (%s)!" % [seat_name(seat), SIG[k][1], SIG[k][0]])
+
+
+var sig_view: Array = []   # o que aparece na MINHA tela: {seat (na minha visão), k, t}
+
+
+func _sig_show(view_seat: int, k: String) -> void:
+	sig_view.append({"seat": view_seat, "k": k, "t": 0.0})
+	if sig_view.size() > 4:
+		sig_view.pop_front()
+
+
+# IA manda sinal no começo da mão (o parceiro IA do jogador quase sempre; os adversários entre si)
+func _ai_signals() -> void:
+	if phase != "play" and phase != "onze":
+		return
+	for seat in n:
+		if seat == 0 or is_remote(seat) or sig_of.has(seat):
+			continue
+		var mate := (seat + 2) % n
+		var k := _sig_for(seat)
+		if k == "":
+			continue
+		var chance := 0.85 if mate == 0 else 0.5
+		if rng_ai.randf() < chance:
+			sig_send(seat, k)
+
+
+func _sig_for(seat: int) -> String:
+	var h: Array = hands[seat]
+	var best_m := -1
+	var has3 := false
+	var weak := true
+	for c in h:
+		if is_manilha(c):
+			best_m = maxi(best_m, int(c.s))
+		if int(c.r) == 9:
+			has3 = true
+		if int(c.r) >= 7 or is_manilha(c):
+			weak = false
+	if best_m >= 0:
+		return ["ouros", "espada", "copas", "zap"][best_m]
+	if has3:
+		return "tres"
+	if weak:
+		return "fraco"
+	return ""
+
+
+# carta que o sinal do parceiro garante (a IA usa isso para pensar a mão)
+func _sig_card(k: String) -> Dictionary:
+	match k:
+		"zap":
+			return {"r": manilha_rank(), "s": 3}
+		"copas":
+			return {"r": manilha_rank(), "s": 2}
+		"espada":
+			return {"r": manilha_rank(), "s": 1}
+		"ouros":
+			return {"r": manilha_rank(), "s": 0}
+	return {}
+
+
+func _draw_face(ci: CanvasItem, c: Vector2, r: float, k: String) -> void:
+	ci.draw_circle(c, r, Color("ffd23f"))
+	ci.draw_arc(c, r, 0, TAU, 28, Color("b8860b"), 2.0, true)
+	var ey := c + Vector2(0, -r * 0.18)
+	var ex := r * 0.36
+	var ink := Color("3a2400")
+	# olhos
+	if k == "zap":
+		ci.draw_circle(ey + Vector2(-ex, 0), r * 0.11, ink)
+		ci.draw_line(ey + Vector2(ex - r * 0.16, 0), ey + Vector2(ex + r * 0.16, 0), ink, 3.0)
+	else:
+		ci.draw_circle(ey + Vector2(-ex, 0), r * 0.11, ink)
+		ci.draw_circle(ey + Vector2(ex, 0), r * 0.11, ink)
+	# sobrancelhas
+	if k == "copas":
+		ci.draw_arc(ey + Vector2(-ex, -r * 0.28), r * 0.18, PI * 1.15, PI * 1.85, 8, ink, 2.5)
+		ci.draw_arc(ey + Vector2(ex, -r * 0.28), r * 0.18, PI * 1.15, PI * 1.85, 8, ink, 2.5)
+	if k == "fraco":
+		ci.draw_line(ey + Vector2(-ex - r * 0.18, -r * 0.30), ey + Vector2(-ex + r * 0.14, -r * 0.20), ink, 2.5)
+		ci.draw_line(ey + Vector2(ex + r * 0.18, -r * 0.30), ey + Vector2(ex - r * 0.14, -r * 0.20), ink, 2.5)
+	# boca
+	var my := c + Vector2(0, r * 0.38)
+	match k:
+		"espada":
+			ci.draw_line(my + Vector2(-r * 0.32, r * 0.08), my + Vector2(r * 0.34, -r * 0.14), ink, 3.0)
+		"ouros":
+			ci.draw_line(my + Vector2(-r * 0.3, -r * 0.04), my + Vector2(r * 0.3, -r * 0.04), ink, 3.0)
+			ci.draw_circle(my + Vector2(r * 0.06, r * 0.1), r * 0.16, Color("e5484d"))
+		"fraco":
+			ci.draw_arc(my + Vector2(0, r * 0.2), r * 0.28, PI * 1.15, PI * 1.85, 10, ink, 3.0)
+		_:
+			ci.draw_arc(my + Vector2(0, -r * 0.16), r * 0.3, PI * 0.15, PI * 0.85, 10, ink, 3.0)
+	if k == "tres":
+		# três dedos levantados em cima da cabeça
+		for i in 3:
+			var fr := Rect2(c + Vector2(-r * 0.42 + i * r * 0.32, -r * 1.55), Vector2(r * 0.22, r * 0.62))
+			ci.draw_style_box(sbc(Color("ffd23f"), 4, Color("b8860b"), 1), fr)
+

@@ -6697,14 +6697,14 @@ func _missoes_refresh() -> void:
 	var t := Time.get_time_dict_from_system()
 	var left_h := 23 - int(t.hour)
 	var left_m := 59 - int(t.minute)
-	mis_head.text = "Novas missões em %dh %02dmin  •  Dias seguidos jogando: %d" % [left_h, left_m, int(game.save.get("daily_streak", 0))]
+	mis_head.text = "Novas missões em %dh %02dmin  •  Dias seguidos: %d%s" % [left_h, left_m, int(game.save.get("daily_streak", 0)), "  •  1 troca grátis hoje" if game.mission_can_swap() else ""]
 	if mis_ev_btn != null:
 		mis_ev_btn.visible = game.event_active()
 		var er: int = game.evm_ready()
 		mis_ev_btn.text = "★ MISSÕES DE NATAL" + ("  (%d!)" % er if er > 0 else "")
 	# lista igual à última vez: não remonta (abrir MISSÕES fica na hora)
 	var ms: Array = game.missions()
-	var key := ""
+	var key := "sw%s|" % str(game.mission_can_swap())
 	for m in ms:
 		key += "%s:%d:%s;" % [str(m.get("id", m.txt)), int(m.prog), str(m.claimed)]
 	if key == _mis_key and mis_box.get_child_count() > 0:
@@ -6723,13 +6723,13 @@ func _missoes_refresh() -> void:
 		row.add_child(margin(h, 8))
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 4)
-		col.custom_minimum_size = Vector2(560, 0)
+		col.custom_minimum_size = Vector2(460, 0)
 		h.add_child(col)
 		var tl := mk_lbl(str(m.txt), 20, Color.WHITE, 3)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		col.add_child(tl)
 		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(560, 12)
+		pb.custom_minimum_size = Vector2(460, 12)
 		pb.show_percentage = false
 		pb.max_value = int(m.n)
 		pb.value = int(m.prog)
@@ -6759,6 +6759,19 @@ func _missoes_refresh() -> void:
 		else:
 			b = mk_btn("EM ANDAMENTO", 180, 50, Color(0.12, 0.16, 0.22), 16)
 			b.disabled = true
+		# trocar 1 missão por dia, de graça
+		var sw := Control.new()
+		sw.custom_minimum_size = Vector2(100, 50)
+		if not claimed and not done and game.mission_can_swap():
+			var sb := mk_btn("TROCAR", 100, 50, Color("6b4fb8"), 15)
+			var sid := str(m.id)
+			sb.pressed.connect(func():
+				confirm("TROCAR MISSÃO?", "Você troca esta missão por outra. Dá para trocar 1 por dia, de graça.", "TROCAR", func():
+					if game.mission_swap(sid):
+						say("Missão trocada!")
+					_missoes_refresh(), "CANCELAR", func(): pass))
+			sw = sb
+		h.add_child(sw)
 		h.add_child(b)
 
 

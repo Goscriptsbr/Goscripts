@@ -6016,6 +6016,40 @@ func ref_play() -> void:
 	if net != null:
 		net.world_send({"t": "ref_play"})
 
+# trocar 1 missão do dia de graça (a que ainda não terminou)
+func mission_can_swap() -> bool:
+	return str(save.get("mis_swap_day", "")) != today_str()
+
+
+func mission_swap(id: String) -> bool:
+	if not mission_can_swap():
+		return false
+	var lst: Array = missions()
+	var idx := -1
+	for i in lst.size():
+		if str(lst[i].id) == id and int(lst[i].prog) < int(lst[i].n) and not bool(lst[i].claimed):
+			idx = i
+	if idx < 0:
+		return false
+	var used_ev := {}
+	var used_id := {}
+	for i in lst.size():
+		used_id[str(lst[i].id)] = true
+		if i != idx:
+			used_ev[str(lst[i].ev)] = true
+	var opts: Array = []
+	for m in MISSION_POOL:
+		if not used_id.has(str(m.id)) and not used_ev.has(str(m.ev)):
+			opts.append(m)
+	if opts.is_empty():
+		return false
+	var m: Dictionary = opts[randi() % opts.size()]
+	lst[idx] = {"id": m.id, "ev": m.ev, "n": m.n, "txt": m.txt, "r": m.r, "prog": 0, "claimed": false}
+	save["mis_swap_day"] = today_str()
+	write_save()
+	return true
+
+
 func missions_ready() -> int:
 	var k := 0
 	for m in missions():
