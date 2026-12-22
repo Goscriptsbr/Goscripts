@@ -19,9 +19,9 @@ const WARN_DAYS = 14;             // placa de "abandonado" depois de 14 dias sem
 const CELL = 6;                   // cada quadra: lote 4x4 + rua de 2 tiles
 const START_RINGS = 3;            // aneis abertos no comeco (8 + 16 + 24 lotes)
 const EXPAND_AT = 0.8;            // abre novo anel quando 80% dos lotes estao ocupados
-const START_COINS = 500;
-const DAILY_BONUS = 50;
-const ONLINE_BONUS = 5;           // a cada 2 minutos online
+const START_COINS = 0;            // moedas so compradas (nada de graca: evita contas falsas passando moedas)
+const DAILY_BONUS = 0;
+const ONLINE_BONUS = 0;
 const SIZES = { P: { n: 8, extra: 0 }, M: { n: 10, extra: 200 }, G: { n: 14, extra: 600 } };
 const STYLES = ["casa", "loja", "balada", "predio"];
 const ACCESS = ["aberto", "campainha", "trancado"];
@@ -32,10 +32,11 @@ const SHOP = {
   banco2: 35, sofa2: 55, cama_casal: 80, tv_grande: 70, barraca_frutas: 90, suco: 90, arbusto_flor: 14, cerca_viva: 12, mato: 4, samambaia: 16, cacto: 12,
   moeda1: 1, moeda5: 5, moeda10: 10, moeda20: 20, moeda50: 50, moeda100: 100,
 };
-const ADMIN_IDS = String(process.env.ADMIN_IDS || "").split(",").map((x) => x.trim()).filter(Boolean);
+const OWNER_IDS = []; // IDs fixos do dono (preenchidos depois do /dono)
+const ADMIN_IDS = [...OWNER_IDS, ...String(process.env.ADMIN_IDS || "").split(",").map((x) => x.trim()).filter(Boolean)];
 const LOOK_MAX = { body: 2, skin: 6, hair: 14, shirt: 16, pants: 12, shoes: 8, face: 8, makeup: 5, hair_style: 14, hat: 7, glasses: 4, acc: 7, shirt_style: 10, pants_style: 7, shoes_style: 4 };
-const TRADE_MIN_ONLINE = 60 * 60;        // 1h jogando
-const TRADE_MIN_AGE = 2 * DAY;            // conta com pelo menos 2 dias
+const TRADE_MIN_ONLINE = 0;   // sem moedas de graca nao precisa travar troca de conta nova
+const TRADE_MIN_AGE = 0;
 function canTrade(acc) {
   if (!acc) return false;
   if (acc.owner || ADMIN_IDS.includes(acc.id)) return true;
@@ -61,11 +62,12 @@ function foot(kind, x, y, rot) {
 }
 const EMOTES = ["", "wave", "kiss", "jump", "laugh", "dance1", "dance2", "dance3", "dance4"];
 const PRACA_N = 26;
-const VERSION_TXT = "v1.0";
+const VERSION_TXT = "v1.1";
 const OWNER_HASH = "f68d730312fabec3cdf0f6208dccfed2e4f0d91539b76965dec4f78245414af3"; // codigo do dono (so o dono sabe o codigo)
 const ring = (cx, cy) => Math.max(Math.abs(cx), Math.abs(cy));
 const lotPrice = (r) => (r <= 1 ? 2000 : r === 2 ? 1000 : r === 3 ? 500 : 300);
-const lotIptu = (r) => (r <= 1 ? 100 : r === 2 ? 60 : r === 3 ? 30 : 15);
+const lotIptu = (r) => (r <= 1 ? 40 : r === 2 ? 30 : 20); // IPTU por mes (30 dias)
+const IPTU_PERIOD = 30 * DAY;
 const key = (cx, cy) => cx + "," + cy;
 
 // ---------- filtro de texto ----------
@@ -215,7 +217,7 @@ function reclaimLot(k, reason) {
   lotUpdate(k);
 }
 
-// IPTU semanal e regra dos 60 dias (roda de hora em hora)
+// IPTU mensal e regra dos 60 dias (roda de hora em hora)
 function rulesTick() {
   const now = Date.now();
   for (const k of Object.keys(db.lots)) {
@@ -225,7 +227,7 @@ function rulesTick() {
     const [cx, cy] = k.split(",").map(Number);
     const tax = lotIptu(ring(cx, cy));
     while (now >= L.iptuDue) {
-      if (acc.coins >= tax) { acc.coins -= tax; L.iptuDue += WEEK; L.debtSince = null; dirty = true; }
+      if (acc.coins >= tax) { acc.coins -= tax; L.iptuDue += IPTU_PERIOD; L.debtSince = null; dirty = true; }
       else { if (!L.debtSince) { L.debtSince = L.iptuDue; dirty = true; lotUpdate(k); } break; }
     }
     if (now - acc.lastSeen > ABANDON_DAYS * DAY) reclaimLot(k, `Seu lugar "${L.name}" voltou para a cidade depois de ${ABANDON_DAYS} dias sem jogar. Os móveis estão no seu inventário.`);
@@ -237,7 +239,7 @@ setTimeout(rulesTick, 5000);
 
 // moedas por estar online
 setInterval(() => {
-  for (const [ws, p] of clients) if (p.acc) { p.acc.coins += ONLINE_BONUS; p.acc.onlineSecs = (p.acc.onlineSecs || 0) + 120; dirty = true; send(ws, me(p)); }
+  for (const [ws, p] of clients) if (p.acc) { p.acc.onlineSecs = (p.acc.onlineSecs || 0) + 120; dirty = true; if (ONLINE_BONUS > 0) { p.acc.coins += ONLINE_BONUS; send(ws, me(p)); } }
 }, 120000);
 
 // ---------- trocas entre jogadores ----------
@@ -320,11 +322,12 @@ wss.on("connection", (ws) => {
         p.id = id; p.acc = acc;
         acc.name = cleanName(m.name);
         acc.look = cleanLook(m.look);
-        if ((ADMIN_IDS.includes(id) || acc.owner) && acc.coins < 50000) acc.coins = 50000; // conta de teste do dono
+        if (ADMIN_IDS.includes(id)) acc.owner = true;
+        if (acc.owner) acc.coins = 50000; // conta do dono: sempre 50.000 fixas
         acc.lastSeen = Date.now();
         const today = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10); // dia em Brasilia
         let bonus = 0;
-        if (acc.lastDaily !== today) { acc.lastDaily = today; acc.coins += DAILY_BONUS; bonus = DAILY_BONUS; }
+        if (DAILY_BONUS > 0 && acc.lastDaily !== today) { acc.lastDaily = today; acc.coins += DAILY_BONUS; bonus = DAILY_BONUS; }
         dirty = true;
         send(ws, { t: "welcome", id, online: clients.size, bonus, notice: acc.notice || "" });
         acc.notice = "";
@@ -401,7 +404,7 @@ wss.on("connection", (ws) => {
             if (a.coins < 50000) a.coins = 50000;
             dirty = true;
             send(ws, me(p));
-            return send(ws, { t: "toast", msg: "Conta de dono ativada: 50.000 moedas!" });
+            return send(ws, { t: "toast", msg: `Conta de dono ativada: 50.000 moedas! Seu ID: ${a.id}` });
           }
           return send(ws, { t: "toast", msg: "Código inválido" });
         }
@@ -564,7 +567,7 @@ wss.on("connection", (ws) => {
         db.lots[k] = {
           owner: a.id, name: cleanName(m.name, 24, "Casa de " + a.name), style: STYLES.includes(m.style) ? m.style : "casa",
           color: Math.max(0, Math.min(5, m.color | 0)), size, access: "aberto", items: [], boughtAt: Date.now(),
-          paid: total, iptuDue: Date.now() + WEEK, debtSince: null,
+          paid: total, iptuDue: Date.now() + IPTU_PERIOD, debtSince: null,
         };
         a.lot = k;
         dirty = true;
