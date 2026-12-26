@@ -16,17 +16,26 @@ jobs:
     env:
       VERSAO: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
       - name: APK de teste
-        run: gradle --no-daemon lintDebug assembleDebug
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleDebug lintDebug 2>&1 | tee "$RUNNER_TEMP/saida.txt"
+      - name: Mostrar o motivo do erro
+        if: failure()
+        run: |
+          grep -hE "error:|Error:|^e: |What went wrong|> |Could not|FAILED" "$RUNNER_TEMP/saida.txt" | grep -v "^> Task.*[a-z]$" | head -40 | cut -c1-300 > "$RUNNER_TEMP/r.txt"
+          echo "::error::$(awk '{printf "%s%%0A", $0}' "$RUNNER_TEMP/r.txt")"
       - uses: actions/upload-artifact@v4
         with: { name: GoPedidoLoja-teste, path: gopedido-app/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
       - name: Conferir a versão final (sem assinar)
-        run: gradle --no-daemon bundleRelease
+        run: |
+          set -o pipefail
+          gradle --no-daemon bundleRelease 2>&1 | tee "$RUNNER_TEMP/saida.txt"
       - name: AAB assinado para a Play Store
         id: loja
         # só na branch principal: a chave nunca fica disponível em testes de outras branches
