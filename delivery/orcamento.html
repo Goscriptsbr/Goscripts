@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Orçamento · GoPedido</title>
+<meta name="description" content="Peça, veja e aprove orçamentos de serviços pelo GoPedido.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#F2451C">
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css?v=99931">
+<style>
+  .pg{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+  .quem{display:flex;gap:14px;align-items:center;margin-bottom:16px}
+  .quem .lg{width:58px;height:58px;border-radius:16px;background:var(--brand) center/cover;color:#fff;display:grid;place-items:center;font-weight:800;font-size:1.4rem;flex:none}
+  .quem h1{font-size:1.25rem;letter-spacing:-.02em;line-height:1.2}
+  .cx{padding:20px;margin-bottom:14px}
+  .cx h2{font-size:1.1rem;letter-spacing:-.02em;margin-bottom:12px}
+  .it{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);font-size:.94rem}
+  .it small{display:block;color:var(--muted)}
+  .it b{white-space:nowrap}
+  .tot{display:flex;justify-content:space-between;align-items:baseline;padding-top:16px;font-weight:800}
+  .tot b{font-size:1.7rem;letter-spacing:-.03em}
+  .cond{margin-top:16px;font-size:.92rem}.cond dt{font-weight:700;font-size:.82rem;color:var(--muted);margin-top:12px}.cond dd{white-space:pre-wrap;overflow-wrap:anywhere}
+  .ass{border:1.5px dashed #bdb9b1;border-radius:14px;background:#fff;height:190px;width:100%;touch-action:none;display:block;cursor:crosshair}
+  .cod{font-size:1.5rem;font-weight:800;letter-spacing:.35em;text-align:center;height:58px}
+  .ok{display:flex;gap:12px;align-items:flex-start;background:var(--ok-soft);color:#0c5c38;border-radius:16px;padding:16px;margin-bottom:14px}.ok svg{width:26px;height:26px}
+  .av{background:var(--warn-soft);color:#6b4708;border-radius:16px;padding:16px;margin-bottom:14px}
+  .qr{width:200px;margin:0 auto 12px}.qr svg{width:100%;height:auto;display:block}
+  .bts{display:grid;gap:10px}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><a class="logo" href="./"><b></b><span>Go<em>Pedido</em></span></a></div></header>
+<main class="pg" id="pg"><div class="sk" style="height:220px;border-radius:20px"></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="config.js?v=32758"></script>
+<script src="app.js?v=99900"></script>
+<script src="orc-pdf.js?v=1"></script>
+<script>
+(async () => {
+  const { $, esc, brl, ic } = GP;
+  const sb = GP.client(false), qs = new URLSearchParams(location.search), token = qs.get('t'), slug = qs.get('l'), pg = $('pg');
+  const dBR = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
+  const quando = (d) => new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const falha = (t, d) => { pg.innerHTML = `<div class="empty" style="padding-top:70px"><div class="big">${ic('receipt')}</div><h4>${esc(t)}</h4><p>${esc(d)}</p></div>`; };
+  const topo = (l, sub) => `<div class="quem"><div class="lg" ${l.imagem_url ? `style="background-image:url('${esc(l.imagem_url)}')"` : ''}>${l.imagem_url ? '' : esc(l.nome.trim()[0].toUpperCase())}</div><div style="min-width:0"><h1>${esc(l.nome)}</h1><p class="small muted">${esc(sub)}</p></div></div>`;
+  const zap = (l, m) => l.telefone ? `<a class="btn btn-ghost btn-block" target="_blank" rel="noopener" href="${esc(GP.wa(l.telefone, m))}">${ic('chat')}Falar com ${esc(l.nome)}</a>` : '';
+  async function funcao(body) {
+    const { data, error } = await sb.functions.invoke('ff-email', { body });
+    if (error) { let j = null; try { j = await error.context.json(); } catch (_) {} const e = new Error((j && j.error) || error.message); throw e; }
+    return data;
+  }
+  async function ocupar(b, f) { const t = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="spin"></span>'; try { await f(); } catch (e) { GP.toast(GP.err(e), 'err'); } finally { if (b.isConnected) { b.disabled = false; b.innerHTML = t; } } }
+
+  // ================= PEDIR UM ORÇAMENTO =================
+  async function pedir() {
+    const { data: l, error } = await sb.from('ff_lojas').select('*').eq('slug', slug).eq('ativa', true).maybeSingle();
+    if (error) return falha('Não foi possível abrir', GP.err(error));
+    if (!l || l.tipo !== 'servicos') return falha('Página não encontrada', 'O link pode estar errado ou o profissional saiu do ar.');
+    GP.aplicarCor(l.cor); document.title = `Pedir orçamento · ${l.nome}`;
+    if (l.verificacao !== 'verificada') return falha(l.nome, 'Esta página ainda está em análise e não recebe pedidos por enquanto.');
+    pg.innerHTML = topo(l, l.descricao || 'Mão de obra e serviços') + `<form class="card cx" id="f"><h2>Peça seu orçamento</h2>
+      <label class="field"><span>O que você precisa?</span><textarea class="input" id="p-tx" maxlength="2000" style="min-height:120px" placeholder="Conte o serviço, as medidas e quando precisa." required></textarea></label>
+      <label class="field"><span>Seu nome</span><input class="input" id="p-no" maxlength="100" autocomplete="name" required></label>
+      <label class="field"><span>WhatsApp</span><input class="input" id="p-te" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000" required></label>
+      <label class="field"><span>E-mail</span><input class="input" type="email" id="p-em" maxlength="160" autocomplete="email"><small>Opcional. O orçamento também chega por aqui.</small></label>
+      <label class="field"><span>Endereço do serviço</span><input class="input" id="p-en" maxlength="300" autocomplete="street-address" placeholder="Rua, número, bairro e cidade"></label>
+      <button class="btn btn-primary btn-block">Pedir orçamento</button><p class="small muted center" style="margin-top:12px">Seus dados vão só para ${esc(l.nome)}. <a href="privacidade.html" style="text-decoration:underline">Privacidade</a></p></form>` + zap(l, 'Olá! Vim pelo GoPedido e quero um orçamento.');
+    GP.phoneMask($('p-te'));
+    $('f').onsubmit = (e) => { e.preventDefault(); ocupar($('f').querySelector('button'), async () => {
+      const { data, error: er } = await sb.rpc('ff_orc_pedir', { p_slug: slug, p_dados: { nome: $('p-no').value, telefone: $('p-te').value, email: $('p-em').value, endereco: $('p-en').value, texto: $('p-tx').value } });
+      if (er) throw er; location.href = 'orcamento.html?t=' + data.token;
+    }); };
+  }
+
+  // ================= VER, APROVAR E ASSINAR =================
+  let d = null;
+  async function ver() {
+    const { data, error } = await sb.rpc('ff_orc_ver', { p_token: token });
+    if (error) return falha('Não foi possível abrir', GP.err(error));
+    if (!data) return falha('Orçamento não encontrado', 'Confira se o link está completo.');
+    d = data; const l = d.loja, c = d.conteudo; GP.aplicarCor(l.cor); document.title = `Orçamento nº ${d.numero} · ${l.nome}`;
+    const cab = topo(l, `Orçamento nº ${d.numero} para ${d.cliente_nome}`), msg = `Olá! Sobre o orçamento nº ${d.numero}.`;
+    if (d.status === 'pedido') { pg.innerHTML = cab + `<div class="ok">${ic('check')}<div><b>Pedido enviado!</b><p class="small">${esc(l.nome)} vai preparar o seu orçamento. Guarde este link: é por ele que você vai ver o valor e aprovar.</p></div></div><div class="card cx"><h2>O que você pediu</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(d.pedido_texto)}</p></div>` + zap(l, msg); return; }
+    if (d.status === 'cancelado') { pg.innerHTML = cab + '<div class="av"><b>Este orçamento foi cancelado.</b></div>' + zap(l, msg); return; }
+    const a = d.assinatura, ap = d.status === 'aprovado' || d.status === 'pago';
+    pg.innerHTML = cab
+      + (ap ? `<div class="ok">${ic('shield')}<div><b>${a ? 'Aprovado e assinado' : 'Aprovado'}</b><p class="small">${a ? `Por ${esc(a.nome)}, em ${quando(a.assinado_em)}.` : `Registrado por ${esc(l.nome)} em ${quando(d.aprovado_em)}.`}${d.status === 'pago' ? ' Pagamento recebido.' : ''}</p></div></div>` : '')
+      + (d.status === 'recusado' ? `<div class="av"><b>Você não aprovou este orçamento.</b><p class="small">Se mudar de ideia, fale com ${esc(l.nome)} para receber de novo.</p></div>` : '')
+      + (d.vencido ? `<div class="av"><b>Este orçamento venceu em ${dBR(c.validade)}.</b><p class="small">Peça para ${esc(l.nome)} atualizar o prazo.</p></div>` : '')
+      + `<div class="card cx">${c.titulo ? `<h2>${esc(c.titulo)}</h2>` : ''}${c.itens.map(i => `<div class="it"><span style="min-width:0;overflow-wrap:anywhere">${esc(i.nome)}<small>${Number(i.qtd).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${esc(i.un)} × ${brl(i.preco)}</small></span><b>${brl(i.total)}</b></div>`).join('')}
+        ${Number(c.desconto) ? `<div class="it"><span>Desconto</span><b>- ${brl(c.desconto)}</b></div>` : ''}<div class="tot"><span>Total</span><b>${brl(c.total)}</b></div>
+        <dl class="cond">${[['Prazo', c.prazo], ['Pagamento', c.pagamento], ['Observações', c.obs], ['Válido até', dBR(c.validade)]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl></div>`
+      + (d.status === 'aprovado' && l.pix_chave && Number(c.total) ? `<div class="card cx"><h2>Pagar com Pix</h2><div class="qr" id="qr"></div><button class="btn btn-primary btn-block" id="b-px">${ic('copy')}Copiar código Pix</button><p class="small muted center" style="margin-top:10px">Valor total: ${brl(c.total)}. Se combinou pagar em partes, fale com ${esc(l.nome)} antes.</p></div>` : '')
+      + `<div id="acao"></div><div class="bts">${d.status === 'enviado' && !d.vencido ? '<button class="btn btn-primary btn-block" id="b-ap">Aprovar e assinar</button>' : ''}
+        <button class="btn btn-ghost btn-block" id="b-pdf">${ic('download')}Baixar ${a ? 'PDF assinado' : 'PDF'}</button>${d.status === 'pago' ? `<button class="btn btn-ghost btn-block" id="b-rec">${ic('receipt')}Baixar recibo</button>` : ''}
+        ${zap(l, msg)}${d.status === 'enviado' ? '<button class="small muted" id="b-nao" style="padding:12px;text-decoration:underline">Não quero este orçamento</button>' : ''}</div>`;
+    const pdf = async (tipo) => OrcPdf.entregar(await OrcPdf.gerar({ tipo, conteudo: c, criado_em: d.criado_em, loja: l, assinatura: a, aprovado_em: d.aprovado_em, aprovado_por: d.aprovado_por, pago_em: d.pago_em, pago_forma: d.pago_forma }));
+    $('b-pdf').onclick = (e) => ocupar(e.currentTarget, () => pdf('orcamento'));
+    if ($('b-rec')) $('b-rec').onclick = (e) => ocupar(e.currentTarget, () => pdf('recibo'));
+    if ($('b-px')) { const p = GP.pixPayload(l, Number(c.total)); $('qr').innerHTML = GP.qr(p); $('b-px').onclick = () => GP.copy(p, 'Código Pix copiado'); }
+    if ($('b-ap')) $('b-ap').onclick = () => assinar();
+    if ($('b-nao')) $('b-nao').onclick = async (e) => {
+      const b = e.currentTarget;
+      if (!(await GP.confirmar('Recusar este orçamento?', { texto: `${l.nome} vai ser avisado. Para aprovar depois, vai ser preciso pedir de novo.`, ok: 'Recusar', cancelar: 'Voltar', icone: 'x', perigo: true }))) return;
+      ocupar(b, async () => { const { error: er } = await sb.rpc('ff_orc_recusar', { p_token: token, p_motivo: '' }); if (er) throw er; await ver(); });
+    };
+  }
+
+  function assinar() {
+    $('b-ap').classList.add('hide');
+    const com = d.email_dica;
+    $('acao').innerHTML = `<div class="card cx" id="as"><h2>Aprovar e assinar</h2>
+      <label class="field"><span>Seu nome completo</span><input class="input" id="s-no" maxlength="100" autocomplete="name" value="${esc(d.cliente_nome)}"></label>
+      ${com ? '' : '<label class="field"><span>Seu e-mail</span><input class="input" type="email" id="s-em" maxlength="160" autocomplete="email"></label>'}
+      <div class="field"><div class="row between" style="margin-bottom:6px"><b class="small">Assine com o dedo</b><button type="button" class="small muted" id="s-li" style="text-decoration:underline">Limpar</button></div><canvas class="ass" id="s-cv" aria-label="Área para assinar"></canvas></div>
+      <label class="check" style="margin:14px 0"><input type="checkbox" id="s-ck"><span class="small">Li o orçamento e concordo com os serviços, os valores e as condições. Aceito assinar eletronicamente e que fiquem registrados data, hora, endereço IP e aparelho.</span></label>
+      <div id="s-p1"><button class="btn btn-primary btn-block" id="s-pe">Receber código por e-mail</button>${com ? `<p class="small muted center" style="margin-top:8px">O código vai para ${esc(com)}</p>` : ''}</div>
+      <div id="s-p2" class="hide"><label class="field"><span>Código de 6 números que chegou no e-mail</span><input class="input cod" id="s-co" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+        <button class="btn btn-primary btn-block" id="s-ok">Assinar orçamento</button><button type="button" class="small muted" id="s-re" style="display:block;margin:12px auto 0;text-decoration:underline">Enviar outro código</button></div></div>`;
+    $('as').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const cv = $('s-cv'), g = cv.getContext('2d'); let tracos = [], at = null;
+    const medir = () => { const k = Math.min(3, devicePixelRatio || 1); cv.width = cv.clientWidth * k; cv.height = cv.clientHeight * k; g.setTransform(k, 0, 0, k, 0, 0); pintar(g); };
+    const pintar = (x) => { x.lineWidth = 2.6; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#16161B'; tracos.forEach(t => { x.beginPath(); t.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke(); }); };
+    const pt = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); at = [pt(e)]; tracos.push(at); };
+    cv.onpointermove = (e) => { if (!at) return; at.push(pt(e)); g.clearRect(0, 0, cv.width, cv.height); pintar(g); };
+    cv.onpointerup = cv.onpointercancel = () => { at = null; };
+    $('s-li').onclick = () => { tracos = []; g.clearRect(0, 0, cv.width, cv.height); };
+    medir();
+    const tamanho = () => tracos.reduce((s, t) => s + t.slice(1).reduce((q, p, i) => q + Math.hypot(p[0] - t[i][0], p[1] - t[i][1]), 0), 0);
+    // só a parte desenhada, com fundo branco
+    const imagem = () => {
+      const ps = tracos.flat(), m = 10, x0 = Math.min(...ps.map(p => p[0])) - m, y0 = Math.min(...ps.map(p => p[1])) - m, w = Math.max(...ps.map(p => p[0])) + m - x0, h = Math.max(...ps.map(p => p[1])) + m - y0;
+      const k = Math.min(2, 800 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); pintar(x); return c.toDataURL('image/jpeg', 0.85);
+    };
+    const confere = () => {
+      if ($('s-no').value.trim().split(/\s+/).length < 2) { GP.toast('Digite seu nome completo.', 'err'); $('s-no').focus(); return false; }
+      if (tamanho() < 60) { GP.toast('Faça a sua assinatura no quadro.', 'err'); return false; }
+      if (!$('s-ck').checked) { GP.toast('Marque que você leu e concorda.', 'err'); return false; }
+      return true;
+    };
+    const codigo = async () => { await funcao({ acao: 'orc_codigo', token, email: $('s-em') ? $('s-em').value : undefined }); $('s-p1').classList.add('hide'); $('s-p2').classList.remove('hide'); $('s-co').focus(); GP.toast('Código enviado. Veja também a caixa de spam.', 'ok'); };
+    $('s-pe').onclick = (e) => { if (confere()) ocupar(e.currentTarget, codigo); };
+    $('s-re').onclick = (e) => ocupar(e.currentTarget, codigo);
+    $('s-ok').onclick = (e) => {
+      const co = $('s-co').value.replace(/\D/g, ''); if (!confere()) return;
+      if (co.length !== 6) return GP.toast('O código tem 6 números.', 'err');
+      ocupar(e.currentTarget, async () => {
+        try { await funcao({ acao: 'orc_assinar', token, codigo: co, nome: $('s-no').value.trim(), desenho: imagem(), hash: d.hash }); }
+        catch (er) { if (/orc_mudou|orc_situacao|orc_vencido/.test(er.message)) await ver(); throw er; }
+        await ver(); window.scrollTo({ top: 0, behavior: 'smooth' }); GP.toast('Orçamento assinado!', 'ok');
+      });
+    };
+  }
+  if (token) await ver(); else if (slug) await pedir(); else falha('Orçamento não informado', 'Abra pelo link que você recebeu.');
+})();
+</script>
+</body>
+</html>

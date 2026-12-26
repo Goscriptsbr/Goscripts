@@ -336,6 +336,7 @@
     L.push(''); L.push(['Lançamentos'].map(q).join(';')); L.push(['Data', 'Tipo', 'Descrição', 'Categoria', 'Forma', 'Valor', 'Quem lançou', 'Situação'].map(q).join(';'));
     (dados.lancamentos || []).forEach(l => L.push([dBR(l.data), l.tipo, l.descricao, l.categoria, FORMA[l.forma] || l.forma, n(l.valor), l.usuario_nome, l.cancelado ? 'cancelado' : 'ok'].map(q).join(';')));
     const blob = new Blob(['﻿' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    if (GP.nativo) { blob.arrayBuffer().then(x => GP.nativo.enviar('pdf', { nome: `financeiro-${loja.slug || 'loja'}-${dados.de}-a-${dados.ate}.csv`, dados: GP.nativo.b64(new Uint8Array(x)) })); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `financeiro-${loja.slug || 'loja'}-${dados.de}-a-${dados.ate}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="loja" android:enabled="true" android:icon="@mipmap/icone" android:shortcutShortLabel="@string/atalho_loja">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.com.goscripts.gopedidoloja" android:targetClass="br.com.goscripts.gopedidoloja.TelaPrincipal">
+            <extra android:name="inicio" android:value="painel" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="entregador" android:enabled="true" android:icon="@mipmap/icone" android:shortcutShortLabel="@string/atalho_moto">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.com.goscripts.gopedidoloja" android:targetClass="br.com.goscripts.gopedidoloja.TelaPrincipal">
+            <extra android:name="inicio" android:value="entregador" />
+        </intent>
+    </shortcut>
+</shortcuts>

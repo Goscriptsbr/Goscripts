@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// Firebase (avisos): só liga se o arquivo google-services.json estiver nesta pasta. Sem ele, o app funciona sem avisos.
+if (file('google-services.json').exists()) apply plugin: 'com.google.gms.google-services'
+
+android {
+    namespace 'br.com.goscripts.gopedidoloja'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'br.com.goscripts.gopedidoloja'
+        minSdk 24
+        targetSdk 36
+        versionCode((System.getenv('VERSAO') ?: '1').toInteger())
+        versionName "1.0.${System.getenv('VERSAO') ?: '1'}"
+    }
+    signingConfigs {
+        loja {
+            def f = System.getenv('CHAVE_ARQUIVO')
+            if (f) { storeFile file(f); storePassword System.getenv('CHAVE_SENHA'); keyAlias System.getenv('CHAVE_NOME'); keyPassword System.getenv('CHAVE_SENHA') }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (System.getenv('CHAVE_ARQUIVO')) signingConfig signingConfigs.loja
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError true; checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.browser:browser:1.8.0'
+    implementation 'com.google.firebase:firebase-messaging:24.1.2'
+}
