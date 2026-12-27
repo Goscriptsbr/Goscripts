@@ -54,3 +54,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.loja.outputs.ok == '1'
         with: { name: GoPedidoLoja-PlayStore, path: gopedido-app/app/build/outputs/bundle/release/app-release.aab, if-no-files-found: error }
+  # Link direto para instalar no celular: sempre o último APK de teste da branch principal
+  link:
+    needs: gerar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: GoPedidoLoja-teste }
+      - name: Publicar o APK de teste
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mv app-debug.apk GoPedidoLoja-teste.apk
+          gh release view gopedido-app-teste >/dev/null 2>&1 || gh release create gopedido-app-teste --prerelease --target main --title "GoPedido Loja (teste)" --notes "Versão de teste do app Android. A versão final sai pela Play Store."
+          gh release upload gopedido-app-teste GoPedidoLoja-teste.apk --clobber
