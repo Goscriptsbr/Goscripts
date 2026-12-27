@@ -14,12 +14,15 @@ android {
         versionName "1.0.${System.getenv('VERSAO') ?: '1'}"
     }
     signingConfigs {
+        // Só para o APK de teste atualizar por cima do anterior. Não é a chave da Play Store e não protege nada.
+        teste { storeFile file('teste.p12'); storeType 'pkcs12'; storePassword 'android'; keyAlias 'teste'; keyPassword 'android' }
         loja {
             def f = System.getenv('CHAVE_ARQUIVO')
             if (f) { storeFile file(f); storePassword System.getenv('CHAVE_SENHA'); keyAlias System.getenv('CHAVE_NOME'); keyPassword System.getenv('CHAVE_SENHA') }
         }
     }
     buildTypes {
+        debug { signingConfig signingConfigs.teste }
         release {
             minifyEnabled true
             shrinkResources true
