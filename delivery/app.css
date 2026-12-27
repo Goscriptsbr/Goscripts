@@ -581,3 +581,6 @@ body:not(.modo-serv) .sv-only{display:none!important}
 .orc-tot{font-size:1.9rem;font-weight:800;letter-spacing:-.03em;margin:10px 0 6px}
 .orc-res>div{display:flex;justify-content:space-between;gap:12px;font-size:.9rem;padding:7px 0;border-bottom:1px solid var(--line)}.orc-res span{min-width:0;overflow-wrap:anywhere}.orc-res b{white-space:nowrap}
 .orc-ac{display:grid;gap:8px;margin-top:14px}
+
+/* app Android: sem botões de compra de plano */
+html.no-app #b-planos,html.no-app #b-planos2,html.no-app #b-extras,html.no-app [data-bq="renovar"],html.no-app #as-up{display:none!important}

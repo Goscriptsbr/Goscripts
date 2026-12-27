@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css?v=99931">
+<link rel="stylesheet" href="app.css?v=99932">
 <style>
   .authbox{max-width:420px;margin:36px auto 60px}
   .authbox h1{font-size:1.6rem;letter-spacing:-.03em}
@@ -100,6 +100,7 @@
       <button class="btn btn-primary btn-block">Salvar</button>
     </form>
     <div class="card pad row between" style="margin-top:12px;gap:10px;flex-wrap:wrap"><div><b>Senha</b><div class="small muted">Troque a senha da sua conta.</div></div><button type="button" class="btn btn-ghost btn-sm" id="b-trocar-senha">Trocar senha</button></div>
+    <div class="card pad row between" style="gap:10px;flex-wrap:wrap;margin-top:12px"><div style="min-width:0;flex:1"><b style="color:var(--bad)">Excluir minha conta</b><div class="small muted">Apaga o seu login e os seus dados pessoais.</div></div><button type="button" class="btn btn-ghost btn-sm" id="b-xconta" style="color:var(--bad)">Excluir conta</button></div>
   </section>
 </main>
 
@@ -120,7 +121,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="config.js?v=32758"></script>
-<script src="app.js?v=99900"></script>
+<script src="app.js?v=99901"></script>
 <script>
 (async () => {
   const { $, esc, brl, ic } = GP;
@@ -199,6 +200,7 @@
     if (/type=recovery/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
     GP.toast('Senha alterada!', 'ok'); boot();
   };
+  $('b-xconta').onclick = () => GP.excluirConta(sb);
   $('b-sair').onclick = async () => { saindo = true; await sb.auth.signOut(); location.href = './'; };
   sb.auth.onAuthStateChange((ev, s) => {
     if (ev === 'PASSWORD_RECOVERY') { recovering = true; showAuth(true); return; }
