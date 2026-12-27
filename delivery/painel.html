@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css?v=99931">
+<link rel="stylesheet" href="app.css?v=99932">
 <style>
   /* login */
   .auth{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
@@ -868,7 +868,9 @@
       <div class="card cm-plan" id="plano-box" data-mod="conta" style="margin-bottom:12px"></div>
       <div class="card pad row between ml-anchor" id="sec-conta" data-mod="conta" style="gap:10px;flex-wrap:wrap"><div><b>Senha de acesso</b><div class="small muted">Troque a senha que você usa para entrar no painel.</div></div><button type="button" class="btn btn-ghost btn-sm" id="b-trocar-senha">Trocar senha</button></div>
       <div class="card pad row between hide" id="sec-excluir" data-mod="conta" style="gap:10px;flex-wrap:wrap;margin-top:12px;border-color:#f3c9c3"><div style="min-width:0;flex:1"><b style="color:var(--bad)">Excluir esta loja</b><div class="small muted">A loja sai do site e do painel. As vendas que ela fez ficam guardadas no histórico.</div></div><button type="button" class="btn btn-ghost btn-sm" id="b-excluir-loja" style="color:var(--bad)">Excluir loja</button></div>
+      <div class="card pad row between" id="sec-xconta" data-mod="conta" style="gap:10px;flex-wrap:wrap;margin-top:12px"><div style="min-width:0;flex:1"><b style="color:var(--bad)">Excluir minha conta</b><div class="small muted">Apaga o seu login e os seus dados pessoais.</div></div><button type="button" class="btn btn-ghost btn-sm" id="b-xconta" style="color:var(--bad)">Excluir conta</button></div>
       </div></div>
+      <p class="center hide" id="xconta-nova" style="margin:22px 0 90px"><button type="button" class="small muted" id="b-xconta2" style="text-decoration:underline;padding:8px">Excluir minha conta</button></p>
     </section>
   </main>
 </div>
@@ -1042,7 +1044,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="config.js?v=32758"></script>
-<script src="app.js?v=99900"></script>
+<script src="app.js?v=99901"></script>
 <script src="plano-pagar.js?v=32758"></script>
 <script src="financeiro-painel.js?v=43773"></script>
 <script src="assin-painel.js?v=34641"></script>
@@ -1177,6 +1179,7 @@
   };
   $('g-wrap').innerHTML = GP.botaoGoogle() + '<div class="ou-sep">ou com e-mail e senha</div>';
   $('g-wrap').querySelector('[data-google]').onclick = () => GP.loginGoogle(sb, cfg.siteUrl + 'painel.html');
+  $('b-xconta').onclick = $('b-xconta2').onclick = () => GP.excluirConta(sb);
   $('b-sair').onclick = async () => { saindo = true; try { await GP.app.desativarPush(sb); } catch (_) {} await sb.auth.signOut(); location.reload(); };
 
   sb.auth.onAuthStateChange((ev, session) => {
@@ -1360,7 +1363,7 @@
   let avisoPlanoFeito = false;
   // Toda vez que entra no painel: avisa se o plano vence em até 5 dias ou se a loja está bloqueada
   async function avisoPlano() {
-    if (avisoPlanoFeito || !plano || !loja) return; avisoPlanoFeito = true;
+    if (GP.nativo || avisoPlanoFeito || !plano || !loja) return; avisoPlanoFeito = true;
     const b = bloqueioDe(loja);
     if (b) {
       const ok = await GP.confirmar('Sua loja está bloqueada', { texto: textoBloqueio(b), ok: souDono ? 'Renovar o plano' : (b === 'produtos' ? 'Pausar produtos' : 'Entendi'), cancelar: 'Fechar', icone: 'lock', perigo: false });
@@ -1677,6 +1680,7 @@
     $('f-loja').classList.add('hide'); $('tipo-pick').classList.add('hide');
     $('welcome').classList.remove('hide');
     $('w-tit').textContent = 'Você ainda não tem acesso a nenhuma loja';
+    $('xconta-nova').classList.remove('hide');
     $('welcome').querySelector('.small').textContent = 'Peça para o dono da loja liberar o seu acesso na equipe.';
     $('w-cancel').classList.add('hide');
   }
@@ -1723,7 +1727,7 @@
     $('orders').innerHTML = ''; $('plist').innerHTML = '';
     $('welcome').classList.add('hide');
     fillLoja(); setTabsLocked(false); applyHeader(); renderLojaSel(); renderVerif();
-    $('sec-excluir').classList.toggle('hide', !souDono); mostrarPdvTab();
+    $('xconta-nova').classList.add('hide'); $('sec-excluir').classList.toggle('hide', !souDono); mostrarPdvTab();
     modoAgenda(); wzRender(false); renderAppBanner(); renderApp(); renderBloqueio();
     if (GP.ehAgenda(l)) {
       if (window.OrcPainel) window.OrcPainel.parar();
@@ -1761,7 +1765,7 @@
     if (window.AgendaPainel) window.AgendaPainel.parar();
     if (window.OrcPainel) window.OrcPainel.parar();
     fillLoja(); renderLojaSel(); setTabsLocked(true); modoAgenda(); go('loja');
-    $('sec-excluir').classList.add('hide'); mostrarPdvTab();
+    $('xconta-nova').classList.toggle('hide', !!lojas.length); $('sec-excluir').classList.add('hide'); mostrarPdvTab();
     renderVerif(); wz = 0; wzRender();
     $('welcome').classList.remove('hide');
     $('w-tit').textContent = primeira ? 'Bem-vindo! Vamos configurar sua loja.' : 'Cadastrar uma nova loja';

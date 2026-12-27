@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=99931">
+<link rel="stylesheet" href="app.css?v=99932">
 <style>
   body{background:#F2F1EE}
   .entry{min-height:100vh;display:grid;place-items:center;padding:24px 18px;background:radial-gradient(800px 400px at 50% -10%,rgba(242,69,28,.25),transparent 60%),var(--ink);color:#fff}
@@ -100,7 +100,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="config.js?v=32758"></script>
-<script src="app.js?v=99900"></script>
+<script src="app.js?v=99901"></script>
 <script>
 (async () => {
   const { $, esc, brl, km, ic } = GP;
@@ -121,7 +121,8 @@
   function renderG() {
     const el = $('g-moto'); if (!el) return;
     if (gUser) {
-      el.innerHTML = `<div class="gconta">${ic('user')}<div class="grow"><b>${esc(gNome() || gUser.email)}</b><span style="opacity:.7">Conectado com Google</span></div><button type="button" id="g-sair">Trocar</button></div>`;
+      el.innerHTML = `<div class="gconta">${ic('user')}<div class="grow"><b>${esc(gNome() || gUser.email)}</b><span style="opacity:.7">Conectado com Google</span></div><button type="button" id="g-sair">Trocar</button><button type="button" id="g-xconta">Excluir conta</button></div>`;
+      $('g-xconta').onclick = () => GP.excluirConta(sb);
       $('g-sair').onclick = async () => { await sb.auth.signOut(); gUser = null; nome = ''; GP.ls.del('gp_moto_nome'); $('e-nome').value = ''; renderG(); };
       $('f-entry').classList.remove('hide');
       $('e-txt').textContent = 'Agora digite o código que a loja te enviou.';

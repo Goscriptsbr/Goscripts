@@ -251,8 +251,36 @@
     setTimeout(() => wrap.querySelector('[data-r="1"]').focus(), 50);
   });
 
+  // ---------- Excluir a própria conta (SQL v43): cliente, lojista e entregador ----------
+  GP.excluirConta = async (sb) => {
+    const { data: s, error } = await sb.rpc('ff_conta_situacao');
+    if (error) return GP.toast(/ff_conta_situacao|schema cache/i.test(error.message || '') ? 'A exclusão pelo site ainda não está ligada. Peça pelo WhatsApp.' : GP.err(error), 'err');
+    if (s.admin) return GP.toast(GP.err({ message: 'conta_admin' }), 'err');
+    if (s.lojas.length) return GP.confirmar('Exclua a loja primeiro', { texto: `Você ainda tem: ${s.lojas.join(', ')}. No painel, abra Minha loja → Plano e conta → Excluir loja. Depois volte aqui.`, ok: 'Entendi', cancelar: 'Fechar', icone: 'store', perigo: false });
+    const w = document.createElement('div'); w.className = 'cfm-wrap';
+    w.innerHTML = `<div class="cfm" role="alertdialog" aria-modal="true" aria-labelledby="xc-t"><div class="cfm-ic bad">${GP.ic('trash')}</div><h3 id="xc-t">Excluir sua conta?</h3>
+      <p>A conta <b>${GP.esc(s.email || '')}</b> e os seus dados pessoais serão apagados, no GoPedido inteiro: compras, painel da loja e entregas. <b>Não dá para desfazer.</b></p>
+      ${s.plano ? `<p style="color:var(--bad)">Você perde o plano ${GP.esc(GP.planoNome(s.plano))}, que vale até ${String(s.plano_ate).split('-').reverse().join('/')}.</p>` : ''}
+      <p class="small">Pedidos e pagamentos já feitos ficam guardados pelos prazos da lei.</p>
+      <label class="field" style="text-align:left;margin-top:12px"><span>Para confirmar, digite EXCLUIR</span><input class="input" id="xc-i" autocomplete="off" autocapitalize="characters"></label>
+      <div class="cfm-acts"><button type="button" class="btn btn-ghost" data-r="0">Voltar</button><button type="button" class="btn btn-danger" id="xc-ok" disabled>Excluir conta</button></div></div>`;
+    document.body.appendChild(w); requestAnimationFrame(() => w.classList.add('on'));
+    const i = w.querySelector('#xc-i'), b = w.querySelector('#xc-ok');
+    w.querySelector('[data-r]').onclick = () => w.remove();
+    i.oninput = () => { b.disabled = i.value.trim().toUpperCase() !== 'EXCLUIR'; }; i.focus();
+    b.onclick = async () => {
+      b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+      const r = await sb.rpc('ff_excluir_conta', { p_confirma: i.value });
+      if (r.error) { b.disabled = false; b.textContent = 'Excluir conta'; return GP.toast(GP.err(r.error), 'err'); }
+      try { await sb.auth.signOut({ scope: 'local' }); } catch (_) {}
+      Object.keys(localStorage).filter(k => /^gp_/.test(k)).forEach(k => localStorage.removeItem(k));
+      location.replace('excluir-conta.html?ok=1');
+    };
+  };
+
   // ---------- Erros do banco em português ----------
   const ERROS = {
+    conta_admin: 'Esta é uma conta de administrador e não pode ser excluída por aqui.', conta_com_loja: 'Exclua as suas lojas antes de excluir a conta.', conta_confirma: 'Digite EXCLUIR para confirmar.', conta_outro_projeto: 'Esta conta também é usada em outro serviço. Peça a exclusão pelo WhatsApp.',
     orc_itens: 'Confira os itens: nome, quantidade e preço.', orc_desconto: 'O desconto é maior que o total.', orcamento_travado: 'Este orçamento já foi aprovado e não pode mais ser alterado. Faça um igual.',
     orc_nao_encontrado: 'Orçamento não encontrado.', orc_situacao: 'A situação deste orçamento mudou. Atualize a página.', orc_sem_email: 'Este cliente não tem e-mail cadastrado.',
     orc_vencido: 'Este orçamento venceu. Peça para atualizar o prazo.', orc_codigo_vencido: 'O código venceu ou foi tentado muitas vezes. Peça outro.', orc_codigo: 'Código incorreto. Confira no e-mail.',
@@ -1439,7 +1467,8 @@
     } catch (_) { return; }
     const hoje = new Date().toISOString().slice(0, 10);
     const vistos = GP.ls.get('gp_avisos_vistos', []) || [];
-    const a = lista.find(x => x && x.ativo && x.id && x.imagem && (x.onde || []).includes(onde)
+    // no app Android só entra aviso marcado com "app": true (a Play Store não permite anunciar os planos por lá)
+    const a = lista.find(x => x && x.ativo && x.id && x.imagem && (!GP.nativo || x.app) && (x.onde || []).includes(onde)
       && (!x.de || x.de <= hoje) && (!x.ate || x.ate >= hoje) && !vistos.includes(x.id));
     if (!a) return;
     // Espera outra janela aberta fechar (janelas escondidas do painel não contam)
