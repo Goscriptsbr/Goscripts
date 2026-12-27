@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Voltar para o app · GoPedido</title>
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#F7F6F3;color:#16161B;text-align:center;padding:20px;box-sizing:border-box}a{display:inline-block;margin-top:18px;background:#F2451C;color:#fff;text-decoration:none;font-weight:700;padding:14px 24px;border-radius:12px}</style>
+</head>
+<body><div><h2 id="t">Voltando para o app…</h2><a id="b" href="#">Abrir o GoPedido Loja</a></div>
+<script>
+// Fim do login com Google aberto pelo app Android. O código só funciona dentro do app que começou o login.
+(function () {
+  var c = new URLSearchParams(location.search).get('code'), b = document.getElementById('b');
+  if (!c || !/^[A-Za-z0-9._~-]{8,300}$/.test(c)) { document.getElementById('t').textContent = 'Não deu para entrar. Volte para o app e tente de novo.'; b.remove(); return; }
+  b.href = 'gopedidoloja://login?code=' + encodeURIComponent(c); history.replaceState(null, '', location.pathname); location.href = b.href;
+})();
+</script></body></html>

@@ -76,6 +76,7 @@
     paw: '<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.05Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>',
     wine: '<path d="M8 22h8M12 15v7M12 15a5 5 0 0 0 5-5c0-2-.5-4-2-8H9c-1.5 4-2 6-2 8a5 5 0 0 0 5 5Z"/><path d="M7.2 9h9.6"/>',
     box: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    tool: '<path d="M14.7 6.3a4 4 0 0 0 5 5L11 20a2.8 2.8 0 0 1-4-4l8.7-8.7Z"/><path d="M14.7 6.3a4 4 0 0 1 4.8-2.6l-2.6 2.6.8 1.9 1.9.8 2.6-2.6"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
         bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     tag: '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
@@ -252,6 +253,11 @@
 
   // ---------- Erros do banco em português ----------
   const ERROS = {
+    orc_itens: 'Confira os itens: nome, quantidade e preço.', orc_desconto: 'O desconto é maior que o total.', orcamento_travado: 'Este orçamento já foi aprovado e não pode mais ser alterado. Faça um igual.',
+    orc_nao_encontrado: 'Orçamento não encontrado.', orc_situacao: 'A situação deste orçamento mudou. Atualize a página.', orc_sem_email: 'Este cliente não tem e-mail cadastrado.',
+    orc_vencido: 'Este orçamento venceu. Peça para atualizar o prazo.', orc_codigo_vencido: 'O código venceu ou foi tentado muitas vezes. Peça outro.', orc_codigo: 'Código incorreto. Confira no e-mail.',
+    orc_mudou: 'O orçamento foi alterado agora há pouco. Leia de novo antes de assinar.', orc_desenho: 'Faça a sua assinatura no quadro.', orc_espere: 'Espere um pouco antes de enviar de novo.',
+    orc_loja: 'Este profissional não está recebendo pedidos agora.', orc_texto: 'Conte um pouco mais sobre o serviço.', orc_limite: 'Você já fez vários pedidos hoje. Fale direto pelo WhatsApp.', email_falhou: 'Não foi possível enviar o e-mail agora. Tente de novo.',
     loja_invalida: 'Loja não encontrada.',
     loja_fechada: 'A loja está fechada no momento.',
     loja_sem_localizacao: 'A loja ainda não configurou a localização.',
@@ -295,6 +301,7 @@
     loja_bloqueada_plano: 'Esta loja está temporariamente indisponível. Tente mais tarde.',
     push_negado: 'Os avisos foram bloqueados. Libere as notificações deste site nas configurações do navegador e tente de novo.',
     push_ios: 'No iPhone, os avisos só funcionam com o GoPedido instalado na tela de início. Instale e abra pelo ícone.',
+    push_app_negado: 'As notificações estão bloqueadas. Libere em Configurações do celular → Apps → GoPedido Loja → Notificações.', push_app_config: 'Os avisos do app ainda não foram configurados.',
     push_sem_suporte: 'Este navegador não recebe avisos. Use o Google Chrome, o Edge ou o Safari atualizado.',
     push_servidor: 'Não deu para ligar os avisos agora. Confira se a função ff-email está publicada e tente de novo.',
     aparelho_invalido: 'Não deu para cadastrar este aparelho. Tente de novo.',
@@ -1077,11 +1084,13 @@
     { id: 'variedades', nome: 'Variedades', curto: 'Variedades', ex: ['Loja da Ana', 'Roupas, presentes, utilidades e eletrônicos.'], ic: 'box', obsItem: 'Ex.: cor preferida, embrulhar para presente…', obsPedido: 'Ex.: é presente, não mandar nota com o preço…', desc: 'Roupas, presentes, eletrônicos, utilidades. Pode enviar para outras cidades.' },
     { id: 'agenda', nome: 'Agendamentos', curto: 'Agendar', ex: ['Barbearia do Zé', 'Corte, barba e sobrancelha com hora marcada.'], ic: 'calendar', obsItem: '', obsPedido: '', desc: 'Salão, barbearia, manicure, estética: o cliente marca horário online', agenda: true },
     { id: 'assinatura', nome: 'Assinaturas', curto: 'Assinaturas', ex: ['Clube do Gamer', 'Planos mensais com renovação pelo e-mail.'], ic: 'star', obsItem: '', obsPedido: '', desc: 'Planos mensais, clubes, mensalidades e códigos digitais: cobrança e lembrete automáticos', assin: true },
+    { id: 'servicos', nome: 'Mão de obra e serviços', curto: 'Serviços', ex: ['Clima Frio Ar-Condicionado', 'Instalação, limpeza e manutenção de ar-condicionado.'], ic: 'tool', obsItem: '', obsPedido: '', desc: 'Pedreiro, pintor, eletricista, encanador, ar-condicionado: orçamento em PDF, assinatura do cliente e recibo', serv: true },
     { id: 'outros', nome: 'Outros', curto: 'Outros', ex: ['Minha Loja', 'Conte o que você vende.'], ic: 'grid', obsItem: 'Ex.: algum detalhe sobre este item…', obsPedido: 'Ex.: troco, ponto de referência…', desc: 'Qualquer outro tipo de loja' }
   ];
   GP.tipo = (id) => GP.TIPOS.find(t => t.id === id) || GP.TIPOS[0];
   GP.ehAgenda = (l) => !!l && l.tipo === 'agenda';
   GP.ehAssin = (l) => !!l && l.tipo === 'assinatura';
+  GP.ehServ = (l) => !!l && l.tipo === 'servicos';
   // Busca de todo o sistema: ignora acento, maiúscula, hífen e ordem das palavras ("bacon" acha "X-Bacon"; "acai" acha "Açaí")
   GP.semAcento = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   GP.acha = (texto, q) => {
@@ -1457,6 +1466,76 @@
     document.addEventListener('keydown', key, true);
     wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-f]')) fim(); else if (e.target.closest('[data-ir]')) fim(); });
   };
+
+  // ---------- App Android (gopedido-app): o app injeta window.GPApp só nas páginas deste site ----------
+  if (window.GPApp && window.GPApp.postMessage) {
+    const espera = new Map(); let seq = 0;
+    window.GPApp.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
+      if (m.id && espera.has(m.id)) { const f = espera.get(m.id); espera.delete(m.id); m.erro ? f[1](new Error(m.erro)) : f[0](m.r); }
+      else if (m.toast) GP.toast(m.toast, m.tipo || '');
+    };
+    const enviar = (acao, dados) => window.GPApp.postMessage(JSON.stringify({ ...dados, acao }));
+    const pedir = (acao, dados) => new Promise((ok, falha) => {
+      const id = 'n' + (++seq); espera.set(id, [ok, falha]); enviar(acao, { ...dados, id });
+      setTimeout(() => { if (espera.delete(id)) falha(new Error('O app não respondeu. Tente de novo.')); }, 60000);
+    });
+    const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
+    GP.nativo = { enviar, pedir, b64 };
+    document.documentElement.classList.add('no-app');
+
+    // Avisos: pelo Firebase, no lugar do aviso do navegador
+    const A = GP.app, kLig = 'gp_app_avisos';
+    A.instalado = () => true; A.comoInstalar = () => 'instalado'; A.temPush = () => true;
+    A.estadoPush = async () => { const e = await pedir('avisos_estado').catch(() => ({})); return !e.firebase ? 'sem_suporte' : !e.permitido ? (e.negado ? 'bloqueado' : 'desligado') : GP.ls.get(kLig) ? 'ligado' : 'desligado'; };
+    A.ativarPush = async (sb, salvar) => {
+      const r = await pedir('avisos_ligar');
+      if (!r.token) throw new Error(r.permitido === false ? 'push_app_negado' : 'push_app_config');
+      const { error } = salvar ? await sb.rpc('ff_moto_push_app', { p_codigo: GP.ls.get('gp_moto_cod', ''), p_nome: GP.ls.get('gp_moto_nome', ''), p_token: r.token })
+        : await sb.rpc('ff_push_app', { p_token: r.token, p_aparelho: 'App Android · ' + (r.aparelho || '') });
+      if (error) throw error;
+      GP.ls.set(kLig, 'fcm:' + r.token); return true;
+    };
+    A.desativarPush = async (sb, remover) => { const e = GP.ls.get(kLig); GP.ls.del(kLig); if (e) await (remover ? remover(e) : sb.rpc('ff_push_remover', { p_endpoint: e })); };
+    A.renovarPush = async (sb, salvar) => { try { if ((await A.estadoPush()) === 'ligado') await A.ativarPush(sb, salvar); } catch (_) {} };
+
+    // Impressão: impressora térmica Bluetooth escolhida no app, ou a impressão do Android
+    GP.imprimirCupom = (html, janela) => { if (janela) try { janela.close(); } catch (_) {} enviar('imprimir', { html: html.replace(/<script[\s\S]*?<\/script>/gi, '') }); };
+    // Recibos que imprimem por iframe (caixa, mesas e financeiro)
+    window.addEventListener('load', () => {
+      const pd = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+      Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { configurable: true, get() {
+        const w = pd.get.call(this);
+        try { if (w && !w.__gp) { w.__gp = 1; w.print = () => GP.imprimirCupom('<!DOCTYPE html>' + w.document.documentElement.outerHTML); } else if (w && w.__gp) w.print = () => GP.imprimirCupom('<!DOCTYPE html>' + w.document.documentElement.outerHTML); } catch (_) {}
+        return w;
+      } });
+    });
+
+    // O Google não deixa entrar por dentro de apps: abre no navegador e volta com um código que só este app consegue usar
+    GP.loginGoogle = async (sb, voltarPara) => {
+      try {
+        const key = sb.auth.storageKey || 'gopedido-auth';
+        const c = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { flowType: 'pkce', storageKey: key, detectSessionInUrl: false, autoRefreshToken: false, persistSession: true } });
+        GP.ls.set('gp_app_login', { key, volta: voltarPara || location.href.split('#')[0] });
+        const { data, error } = await c.auth.signInWithOAuth({ provider: 'google', options: { skipBrowserRedirect: true, redirectTo: cfg.siteUrl + 'app-login.html', queryParams: { prompt: 'select_account' } } });
+        if (error) throw error;
+        enviar('navegador', { url: data.url });
+      } catch (e) { GP.toast(GP.err(e), 'err'); }
+    };
+    const cod = new URLSearchParams(location.search).get('app_code');
+    if (cod) {
+      const L = GP.ls.get('gp_app_login'); GP.ls.del('gp_app_login'); history.replaceState(null, '', location.pathname);
+      if (L && String(L.volta).startsWith(cfg.siteUrl)) (async () => {
+        const c = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { flowType: 'pkce', storageKey: L.key, detectSessionInUrl: false, autoRefreshToken: false, persistSession: true } });
+        const { error } = await c.auth.exchangeCodeForSession(cod);
+        if (error) return GP.toast('Não deu para entrar com o Google. Tente de novo.', 'err');
+        location.replace(L.volta);
+      })();
+    }
+
+    // Regra da Play Store: a venda dos planos do GoPedido fica fora do app
+    GP.mostrarPlanos = (o = {}) => GP.confirmar(o.titulo || 'Plano da sua conta', { texto: 'O seu plano atual é o ' + GP.planoNome(o.atual || 'gratis') + '. Não é possível contratar ou trocar de plano por este aplicativo.', ok: 'Entendi', cancelar: 'Fechar', icone: 'star' });
+  }
 
   const iniciar = () => {
     GP.olhoSenha(); GP.rodape(); try { GP.convidarInstalar(); } catch (_) {}

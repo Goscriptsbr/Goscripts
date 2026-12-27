@@ -16,11 +16,15 @@
 // Avisos no celular do lojista (SQL v29): { acao: 'push_chave' | 'push_pedido' | 'push_agenda' | 'push_teste' }
 // Avisos no celular do motoboy (SQL v31): { acao: 'push_moto', id, evento: 'pronto' | 'coletado' | 'entregue' }
 //
+// Mão de obra e serviços (SQL v42): { acao: 'orc_email', id } (lojista logado) · { acao: 'orc_codigo', token, email? }
+//   { acao: 'orc_assinar', token, codigo, nome, desenho, hash } · { acao: 'push_orc', id } (chamado pelo banco)
+//
 // Como publicar: Supabase → Edge Functions → "Deploy a new function" → "Via Editor"
 //   nome: ff-email → cole este arquivo inteiro → Deploy → em Details desligue "Verify JWT".
 // Segredos (Edge Functions → Secrets):
 //   GMAIL_USER      = o Gmail que manda os e-mails (o mesmo do SMTP do Supabase)
 //   GMAIL_SENHA_APP = a senha de app de 16 letras desse Gmail (a mesma do SMTP do Supabase)
+//   FCM_CONTA       = (só para o app Android) conteúdo do arquivo JSON da conta de serviço do Firebase
 //   EMAIL_NOME      = (opcional) nome que aparece como remetente; padrão "GoPedido"
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -524,8 +528,51 @@ export async function mandarPush(admin, usuarios, aviso, rede = fetch) {
   const { data: subs } = ok(await admin.from('ff_push').select('id, endpoint, p256dh, auth').in('user_id', ids), 'aparelhos');
   return mandarParaAparelhos(admin, subs, aviso, rede, 'ff_push');
 }
-export async function mandarParaAparelhos(admin, subs, aviso, rede = fetch, tabela = 'ff_push') {
-  if (!subs || !subs.length) return { aparelhos: 0, enviados: 0 };
+// ---------- App Android (Firebase): aparelhos guardados como "fcm:<token>" ----------
+let fcmAcesso = null;
+const b64url = (x) => btoa(typeof x === 'string' ? x : String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export async function acessoFcm(conta, rede = fetch) {
+  if (fcmAcesso && fcmAcesso.ate > Date.now() + 60e3) return fcmAcesso.token;
+  const agora = Math.floor(Date.now() / 1000);
+  const corpo = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64url(JSON.stringify({
+    iss: conta.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: agora, exp: agora + 3600 }));
+  const der = Uint8Array.from(atob(conta.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const k = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const jwt = corpo + '.' + b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', k, new TextEncoder().encode(corpo)));
+  const r = await rede('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer') + '&assertion=' + jwt });
+  const j = await r.json();
+  if (!j.access_token) throw new Error('fcm: ' + (j.error_description || j.error || r.status));
+  fcmAcesso = { token: j.access_token, ate: Date.now() + (j.expires_in || 3600) * 1000 };
+  return fcmAcesso.token;
+}
+async function mandarParaApp(admin, subs, aviso, rede, tabela) {
+  let conta = null; try { conta = JSON.parse((typeof Deno !== 'undefined' && Deno.env.get('FCM_CONTA')) || ''); } catch (_) {}
+  if (!subs.length || !conta) return 0;
+  let enviados = 0; const mortos = [];
+  try {
+    const acesso = await acessoFcm(conta, rede);
+    await Promise.all(subs.map(async (s) => {
+      try {
+        const r = await rede(`https://fcm.googleapis.com/v1/projects/${conta.project_id}/messages:send`, {
+          method: 'POST', headers: { Authorization: 'Bearer ' + acesso, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: { token: s.endpoint.slice(4), android: { priority: 'HIGH', ttl: '86400s' },
+            data: { titulo: String(aviso.titulo || ''), corpo: String(aviso.corpo || ''), url: String(aviso.url || ''), tag: String(aviso.tag || '') } } })
+        });
+        if (r.status < 300) enviados++;
+        else if (/UNREGISTERED/.test(await r.text())) mortos.push(s.id);
+      } catch (_) { /* tenta na próxima */ }
+    }));
+  } catch (e) { console.error(String(e && e.message || e)); }
+  if (mortos.length) await admin.from(tabela).delete().in('id', mortos);
+  return enviados;
+}
+
+export async function mandarParaAparelhos(admin, todos, aviso, rede = fetch, tabela = 'ff_push') {
+  if (!todos || !todos.length) return { aparelhos: 0, enviados: 0 };
+  const doApp = todos.filter(s => s.endpoint.startsWith('fcm:')), subs = todos.filter(s => !s.endpoint.startsWith('fcm:'));
+  const noApp = await mandarParaApp(admin, doApp, aviso, rede, tabela);
+  if (!subs.length) return { aparelhos: todos.length, enviados: noApp };
   const vapid = await chavesVapid(admin);
   const corpo = JSON.stringify(aviso);
   let enviados = 0; const mortos = [];
@@ -542,7 +589,7 @@ export async function mandarParaAparelhos(admin, subs, aviso, rede = fetch, tabe
     } catch (_) { /* aparelho fora do ar: tenta na próxima */ }
   }));
   if (mortos.length) await admin.from(tabela).delete().in('id', mortos);
-  return { aparelhos: subs.length, enviados };
+  return { aparelhos: todos.length, enviados: enviados + noApp };
 }
 
 // Dono da loja + equipe com acesso a ela
@@ -723,16 +770,150 @@ export async function boasVindas(admin, enviar, id) {
   return { enviado: true };
 }
 
+// ---------------------------------------------------------------------------
+// Mão de obra e serviços (SQL v42): orçamento por e-mail, código, assinatura e lembrete de retorno
+// ---------------------------------------------------------------------------
+const AVISO_ORC = 'Você recebeu este e-mail por causa de um orçamento feito pelo GoPedido.<br>O GoPedido é a plataforma; o serviço é prestado pelo profissional.';
+const linkOrc = (o) => SITE + 'orcamento.html?t=' + encodeURIComponent(o.token);
+const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
+const lojaOrc = async (admin, id) => ok(await admin.from('ff_lojas').select('id, nome, telefone, dono, slug').eq('id', id).maybeSingle(), 'loja').data || { nome: 'Profissional' };
+const caixaTotal = (o) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#F7F6F3;border-radius:14px;padding:16px 18px">
+  <div style="font-size:13px;color:#71717F">Orçamento nº ${o.numero}${o.titulo ? ' · ' + h(o.titulo) : ''}</div>
+  <div style="font-size:26px;font-weight:800;letter-spacing:-0.5px;margin-top:2px">${brl(o.total)}</div>
+  ${o.validade && o.status === 'enviado' ? `<div style="font-size:13px;color:#71717F;margin-top:6px">Válido até ${dBR(o.validade)}</div>` : ''}</td></tr></table>`;
+
+async function gerenteDaLoja(admin, req, l) {
+  const jwt = String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const { data: u } = jwt ? await admin.auth.getUser(jwt) : { data: null };
+  if (!u || !u.user) throw new Falha('sem_login', 401);
+  if (u.user.id === l.dono) return;
+  const { data: eq } = ok(await admin.from('ff_equipe').select('todas, lojas, funcao').eq('dono', l.dono).eq('user_id', u.user.id).maybeSingle(), 'equipe');
+  if (!eq || eq.funcao !== 'admin' || !(eq.todas || (eq.lojas || []).includes(l.id))) throw new Falha('sem_permissao', 403);
+}
+
+export async function orcEmail(admin, enviar, req, id) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) throw new Falha('orc_nao_encontrado');
+  const { data: o } = ok(await admin.from('ff_orcamentos').select('*').eq('id', id).maybeSingle(), 'orçamento');
+  if (!o) throw new Falha('orc_nao_encontrado', 404);
+  const l = await lojaOrc(admin, o.loja_id);
+  await gerenteDaLoja(admin, req, l);
+  if (o.status !== 'enviado') throw new Falha('orc_situacao');
+  if (!o.cliente_email) throw new Falha('orc_sem_email');
+  // no máximo 1 por minuto e 5 por dia para o mesmo orçamento
+  const dia = Date.now() - 864e5, hist = ((o.avisos || {}).emails || []).filter(x => new Date(x).getTime() > dia);
+  if (hist.length >= 5 || hist.some(x => Date.now() - new Date(x).getTime() < 60e3)) throw new Falha('orc_espere', 429);
+  ok(await admin.from('ff_orcamentos').update({ avisos: { ...(o.avisos || {}), emails: [...hist, new Date().toISOString()] } }).eq('id', o.id), 'marcar');
+  const html = moldura({
+    previa: `${l.nome} enviou seu orçamento: ${brl(o.total)}.`, titulo: 'Seu orçamento chegou',
+    texto: `Oi, ${h(o.cliente_nome.split(' ')[0])}! <b>${h(l.nome)}</b> preparou o seu orçamento. Pelo botão você vê todos os itens, baixa o PDF e, se estiver tudo certo, aprova e assina na tela.`,
+    corpo: caixaTotal(o), botao: { texto: 'Ver e aprovar o orçamento', url: linkOrc(o) }, rodapeLoja: contatoLoja(l), aviso: AVISO_ORC
+  });
+  await enviar({ para: o.cliente_email, assunto: `Orçamento nº ${o.numero} · ${l.nome}`, html, texto: textoSimples(html), loja: l.nome, responder: await emailDoDono(admin, l.dono) });
+  return { enviado: true };
+}
+
+export async function orcCodigo(admin, enviar, b) {
+  if (!/^[a-z0-9]{30,50}$/i.test(String(b.token || ''))) throw new Falha('orc_nao_encontrado');
+  const { data: o } = ok(await admin.from('ff_orcamentos').select('*').eq('token', b.token).maybeSingle(), 'orçamento');
+  if (!o) throw new Falha('orc_nao_encontrado', 404);
+  if (o.status !== 'enviado') throw new Falha('orc_situacao');
+  // Se o profissional cadastrou o e-mail do cliente, o código só vai para ele
+  const email = String(o.cliente_email || b.email || '').trim().toLowerCase();
+  if (email.length > 160 || !/^[^\s@"<>,;]+@[^\s@"<>,;]+\.[^\s@"<>,;]{2,}$/.test(email)) throw new Falha('email_invalido');
+  const { data: ant } = ok(await admin.from('ff_orc_codigos').select('criado_em').eq('orcamento_id', o.id)
+    .gt('criado_em', new Date(Date.now() - 864e5).toISOString()).order('criado_em', { ascending: false }), 'códigos');
+  if ((ant || []).length >= 8 || ((ant || [])[0] && Date.now() - new Date(ant[0].criado_em).getTime() < 45e3)) throw new Falha('orc_espere', 429);
+  const n = new Uint32Array(1); do crypto.getRandomValues(n); while (n[0] >= 4294000000);
+  const codigo = String(n[0] % 1000000).padStart(6, '0');
+  ok(await admin.from('ff_orc_codigos').insert({ orcamento_id: o.id, email, codigo_hash: await sha(o.id + ':' + codigo) }), 'código');
+  const l = await lojaOrc(admin, o.loja_id);
+  const html = moldura({
+    previa: `Seu código é ${codigo}.`, titulo: 'Código para assinar o orçamento',
+    texto: `Use este código para assinar o orçamento nº ${o.numero} de <b>${h(l.nome)}</b>, no valor de <b>${brl(o.total)}</b>. Ele vale por 15 minutos.`,
+    corpo: `<div style="text-align:center;background:#F7F6F3;border-radius:14px;padding:18px;font-size:32px;font-weight:800;letter-spacing:8px">${codigo}</div>
+      <p style="margin:14px 0 0;font-size:13px;line-height:1.6;color:#71717F">Não passe este código para ninguém. Se não foi você que pediu, ignore este e-mail.</p>`, aviso: AVISO_ORC
+  });
+  await enviar({ para: email, assunto: `${codigo} é o seu código para assinar`, html, texto: textoSimples(html), loja: l.nome });
+  return { enviado: true };
+}
+
+export async function orcAssinar(admin, enviar, req, b) {
+  if (!/^[a-z0-9]{30,50}$/i.test(String(b.token || ''))) throw new Falha('orc_nao_encontrado');
+  const { data: o } = ok(await admin.from('ff_orcamentos').select('id').eq('token', b.token).maybeSingle(), 'orçamento');
+  if (!o) throw new Falha('orc_nao_encontrado', 404);
+  const cod = so(b.codigo); if (cod.length !== 6) throw new Falha('orc_codigo');
+  const ip = String(req.headers.get('x-forwarded-for') || '').split(',')[0].trim();
+  const { data: r } = ok(await admin.rpc('ff_orc_assinar', { p_token: b.token, p_codigo_hash: await sha(o.id + ':' + cod), p_nome: String(b.nome || ''),
+    p_desenho: String(b.desenho || ''), p_hash: String(b.hash || ''), p_ip: ip, p_aparelho: String(req.headers.get('user-agent') || '') }), 'assinar');
+  if (!r || r.erro) throw new Falha((r && r.erro) || 'erro_interno');
+  // Já está assinado: se um e-mail falhar, a assinatura continua valendo
+  let enviados = 0;
+  try {
+    const { data: f } = ok(await admin.from('ff_orcamentos').select('*').eq('id', o.id).maybeSingle(), 'orçamento');
+    const { data: a } = ok(await admin.from('ff_orc_assinaturas').select('nome, email, assinado_em').eq('orcamento_id', o.id).maybeSingle(), 'assinatura');
+    const l = await lojaOrc(admin, f.loja_id), dono = await emailDoDono(admin, l.dono), q = quando(a.assinado_em);
+    const manda = async (para, titulo, texto, responder) => {
+      if (!para) return;
+      const html = moldura({ previa: `Orçamento nº ${f.numero} aprovado e assinado.`, titulo, texto, corpo: caixaTotal(f),
+        botao: { texto: 'Baixar o PDF assinado', url: linkOrc(f) }, aviso: AVISO_ORC });
+      try { await enviar({ para, assunto: `Orçamento nº ${f.numero} assinado · ${l.nome}`, html, texto: textoSimples(html), loja: l.nome, responder }); enviados++; } catch (_) {}
+    };
+    await manda(a.email, 'Orçamento assinado!', `Você aprovou e assinou o orçamento de <b>${h(l.nome)}</b> em ${h(q.dia.toLowerCase())}, às ${h(q.hora)}. Guarde este e-mail: pelo botão você baixa a sua cópia.`, dono);
+    await manda(dono, 'Seu orçamento foi aprovado!', `<b>${h(a.nome)}</b> aprovou e assinou o orçamento em ${h(q.dia.toLowerCase())}, às ${h(q.hora)}.`, a.email);
+  } catch (_) {}
+  return { ok: true, enviados };
+}
+
+export async function pushOrc(admin, id, rede = fetch) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) throw new Falha('orc_nao_encontrado');
+  const { data: o } = ok(await admin.from('ff_orcamentos').select('*').eq('id', id).maybeSingle(), 'orçamento');
+  const av = (o && o.avisos) || {}, st = o && o.status;
+  if (!o || !['pedido', 'aprovado', 'recusado'].includes(st) || av['push_' + st]) return { enviado: false, motivo: 'situacao' };
+  ok(await admin.from('ff_orcamentos').update({ avisos: { ...av, ['push_' + st]: new Date().toISOString() } }).eq('id', o.id), 'marcar');
+  const l = await lojaOrc(admin, o.loja_id);
+  const [titulo, corpo] = st === 'pedido' ? ['Novo pedido de orçamento', `${o.cliente_nome}: ${o.pedido_texto.slice(0, 120)}`]
+    : st === 'aprovado' ? [`Orçamento nº ${o.numero} aprovado! ${brl(o.total)}`, `${o.cliente_nome} aprovou e assinou.`]
+    : [`Orçamento nº ${o.numero} recusado`, `${o.cliente_nome}${o.recusado_motivo ? ': ' + o.recusado_motivo.slice(0, 120) : ' não aprovou desta vez.'}`];
+  const r = await mandarPush(admin, await pessoasDaLoja(admin, l), { titulo, corpo, url: SITE + 'painel.html?loja=' + l.id + '&aba=orc', tag: 'orc-' + o.id }, rede);
+  return { enviado: r.enviados > 0, ...r };
+}
+
+// "Está na hora de fazer de novo" (ex.: limpeza do ar-condicionado), entre 8h e 21h
+export async function lembretesOrc(admin, enviar, agora = new Date()) {
+  const sp = new Date(agora.getTime() - 3 * 3600e3), hora = sp.getUTCHours();
+  if (hora < 8 || hora >= 21) return 0;
+  const { data, error } = await admin.from('ff_orcamentos').select('*').lte('retorno_em', sp.toISOString().slice(0, 10)).is('retorno_aviso_em', null)
+    .in('status', ['aprovado', 'pago']).order('retorno_em').limit(20);
+  if (error) return 0;   // SQL v42 ainda não rodou
+  let n = 0;
+  for (const o of data || []) {
+    ok(await admin.from('ff_orcamentos').update({ retorno_aviso_em: agora.toISOString() }).eq('id', o.id), 'marcar');
+    if (!o.cliente_email) continue;
+    const l = await lojaOrc(admin, o.loja_id);
+    const html = moldura({
+      previa: `Lembrete de ${l.nome}.`, titulo: 'Está na hora de fazer de novo?',
+      texto: `Oi, ${h(o.cliente_nome.split(' ')[0])}! Em ${dBR(o.aprovado_em)} <b>${h(l.nome)}</b> fez este serviço para você${o.titulo ? ': <b>' + h(o.titulo) + '</b>' : ''}. Se quiser repetir ou fazer uma revisão, peça um novo orçamento pelo botão.`,
+      botao: { texto: 'Pedir um novo orçamento', url: SITE + 'orcamento.html?l=' + encodeURIComponent(l.slug || '') }, rodapeLoja: contatoLoja(l), aviso: AVISO_ORC
+    });
+    try { await enviar({ para: o.cliente_email, assunto: `Lembrete de ${l.nome}`, html, texto: textoSimples(html), loja: l.nome, responder: await emailDoDono(admin, l.dono) }); n++; } catch (_) {}
+  }
+  return n;
+}
+
 export async function tratar(req, admin, enviar, rede = fetch) {
   if (req.method === 'OPTIONS') return { status: 200, corpo: 'ok' };
   if (req.method !== 'POST') throw new Falha('metodo_invalido', 405);
   const b = (await req.json().catch(() => ({}))) || {};
 
-  if (b.acao === 'lembretes') return { status: 200, corpo: await lembretes(admin, enviar) };
+  if (b.acao === 'lembretes') { const corpo = await lembretes(admin, enviar); return { status: 200, corpo: { ...corpo, retornos: await lembretesOrc(admin, enviar).catch(() => 0) } }; }
 
   // Avisos no celular do lojista
   if (b.acao === 'push_chave') return { status: 200, corpo: { chave: (await chavesVapid(admin)).publica } };
   if (b.acao === 'push_pedido') return { status: 200, corpo: await pushPedido(admin, b.id, rede) };
+  if (b.acao === 'push_orc') return { status: 200, corpo: await pushOrc(admin, b.id, rede) };
+  if (b.acao === 'orc_email') return { status: 200, corpo: await orcEmail(admin, enviar, req, b.id) };
+  if (b.acao === 'orc_codigo') return { status: 200, corpo: await orcCodigo(admin, enviar, b) };
+  if (b.acao === 'orc_assinar') return { status: 200, corpo: await orcAssinar(admin, enviar, req, b) };
   if (b.acao === 'push_agenda') return { status: 200, corpo: await pushAgenda(admin, b.id, rede) };
   if (b.acao === 'push_moto') return { status: 200, corpo: await pushMoto(admin, b.id, String(b.evento || ''), rede) };
   // Assinaturas e códigos digitais (SQL v33)

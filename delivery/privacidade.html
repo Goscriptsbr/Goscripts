@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=99930">
+<link rel="stylesheet" href="app.css?v=99931">
 <link rel="stylesheet" href="site.css?v=46863">
 <style>
   .termos{padding-top:28px;padding-bottom:40px}
@@ -77,6 +77,7 @@
     <li><b>Avaliações:</b> a nota e o comentário que você escrever sobre a loja, que podem aparecer na página dela com o seu primeiro nome.</li>
     <li><b>Assinantes:</b> nome, e-mail (obrigatório, para a confirmação, os códigos e os avisos de vencimento), WhatsApp (opcional), plano, validade e histórico de pagamentos da assinatura.</li>
     <li><b>Clientes com conta:</b> e-mail de acesso, nome, endereços salvos e histórico de pedidos. Se entrar com o Google: nome, e-mail e foto do perfil da conta Google.</li>
+    <li><b>Orçamentos de mão de obra e serviços:</b> nome, WhatsApp, e-mail, endereço do serviço e o que você pediu. Se você assinar o orçamento pela internet, guardamos também a imagem da assinatura, o e-mail que recebeu o código, a data e a hora, o endereço IP, o tipo de aparelho e uma cópia do que foi assinado, para comprovar o acordo.</li>
     <li><b>Lojistas e equipe:</b> e-mail de acesso (ou dados da conta Google), dados da loja (nome, CNPJ, endereço, telefone, chave Pix, logo e cores), nome e CPF do responsável para a verificação da loja, o registro do aceite dos Termos de Uso e o histórico de pagamentos dos planos (plano, período, valor, forma de pagamento e situação).</li>
     <li><b>Entregadores:</b> nome informado, um código aleatório do aparelho (ou os dados da conta Google, se entrar com o Google) e o registro de quais pedidos coletou e entregou, com horário.</li>
     <li><b>Avisos no celular ou computador:</b> se você ativar, guardamos o endereço técnico de envio de avisos do seu navegador e o tipo de aparelho (por exemplo, "Android · Chrome"). Esse endereço não revela seu nome nem sua localização.</li>
@@ -91,6 +92,7 @@
     <li>Gerar a etiqueta de envio e o rastreio, quando a loja usa o Melhor Envio.</li>
     <li>Enviar e-mails sobre o seu pedido ou horário (recebido, postado, cancelado, confirmação, lembrete 3 horas antes, remarcação) e um pedido para avaliar a loja depois da entrega.</li>
     <li>Enviar avisos no celular ou computador a quem ativou (pedido novo, entrega disponível, pedido coletado).</li>
+    <li>Enviar o orçamento e o código de confirmação, registrar a assinatura e, se o profissional ligar, lembrar você de refazer o serviço.</li>
     <li>Contar os carimbos do cartão fidelidade e aplicar o prêmio.</li>
     <li>Cobrar e liberar os planos dos lojistas e avisar quando estiverem perto de vencer.</li>
     <li>Verificar lojas e prevenir golpes e fraudes; atender denúncias.</li>
@@ -105,6 +107,7 @@
     <li><b>Melhor Envio e a transportadora</b> escolhida, nos envios para outras cidades: nome, telefone, endereço e CPF/CNPJ, que aparecem na etiqueta.</li>
     <li><b>Google</b>, se você escolher entrar com a conta Google (o Google informa ao GoPedido seu nome, e-mail e foto).</li>
     <li><b>Fornecedores de tecnologia</b> que fazem o sistema funcionar: hospedagem do site (GitHub Pages), banco de dados e login (Supabase), mapas (OpenStreetMap), envio de e-mails (Google/Gmail) e os serviços de avisos dos navegadores (Google, Apple e Mozilla), que recebem os avisos já criptografados.</li>
+    <li><b>Google Firebase</b>, só no aplicativo para Android do lojista e do entregador: recebe o código técnico do aparelho e o texto do aviso (como o número do pedido, o nome do cliente e o valor) para a notificação chegar no celular.</li>
     <li><b>Autoridades</b>, quando exigido por lei ou ordem judicial.</li>
   </ul>
   <p>Não vendemos nem alugamos dados pessoais.</p>
@@ -128,7 +131,7 @@
   <p class="nota">Veja também os <a href="termos.html">Termos de Uso</a> e a <a href="entregas.html">Política de Entregas, Trocas e Reembolsos</a>.</p>
 </main>
 
-<script src="app.js?v=99899"></script>
+<script src="app.js?v=99900"></script>
 <script>GP.$('lg').innerHTML = GP.ic('bag'); GP.rodapeSite();</script>
 </body>
 </html>

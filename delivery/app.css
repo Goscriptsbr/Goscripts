@@ -557,3 +557,27 @@ body:not(.modo-assin) .as-only{display:none!important}
 .pl-eco p{margin:8px 0 0;font-size:.78rem;color:var(--muted)}
 .pl-eco th:first-child,.pl-eco td:first-child{padding-left:0}
 .pl-eco td b{white-space:nowrap}
+
+/* loja de mão de obra e serviços (orçamentos) */
+body.modo-serv .dl-only:not(.sv-show){display:none!important}
+body.modo-serv .sv-hide{display:none!important}
+body:not(.modo-serv) .sv-only{display:none!important}
+.orc-sum{display:grid;grid-template-columns:repeat(3,1fr);padding:14px 4px;margin-bottom:12px}
+.orc-sum>div{padding:0 12px;border-right:1px solid var(--line);min-width:0}.orc-sum>div:last-child{border:0}
+.orc-sum span{display:block;font-size:.76rem;color:var(--muted);line-height:1.25;min-height:2.5em}.orc-sum b{font-size:1.02rem;letter-spacing:-.02em}
+.orc-fil{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;scrollbar-width:none}.orc-fil::-webkit-scrollbar{display:none}
+.orc-fil button{flex:none;height:38px;padding:0 14px;border-radius:999px;background:#fff;border:1px solid var(--line);font-weight:700;font-size:.86rem;color:var(--ink-2)}
+.orc-fil button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.orc-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.orc-it{display:block;width:100%;text-align:left;padding:14px 16px}.orc-it:active{transform:scale(.99)}
+.orc-v{font-size:1.08rem;color:var(--brand-2)}
+.orc-li{border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;background:#FCFBF9}
+.orc-n{display:grid;grid-template-columns:70px 1fr 1.2fr;gap:8px;margin-top:8px;align-items:end}
+.orc-n label span{display:block;font-size:.74rem;font-weight:700;color:var(--muted);margin-bottom:3px}.orc-n .input{padding:0 10px}
+.orc-n>b{grid-column:1/-1;text-align:right}
+.orc-cat{background:var(--bg);border-radius:14px;padding:12px;margin-bottom:12px}
+.orc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.orc-chips .chip{white-space:normal;height:auto;min-height:36px;padding:6px 12px;text-align:left}
+.orc-ped{background:var(--brand-soft);border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:.92rem}.orc-ped p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
+.orc-tot{font-size:1.9rem;font-weight:800;letter-spacing:-.03em;margin:10px 0 6px}
+.orc-res>div{display:flex;justify-content:space-between;gap:12px;font-size:.9rem;padding:7px 0;border-bottom:1px solid var(--line)}.orc-res span{min-width:0;overflow-wrap:anywhere}.orc-res b{white-space:nowrap}
+.orc-ac{display:grid;gap:8px;margin-top:14px}
