@@ -40,7 +40,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="config.js?v=32758"></script>
-<script src="app.js?v=99901"></script>
+<script src="app.js?v=99902"></script>
 <script src="orc-pdf.js?v=1"></script>
 <script>
 (async () => {
@@ -62,7 +62,7 @@
   async function pedir() {
     const { data: l, error } = await sb.from('ff_lojas').select('*').eq('slug', slug).eq('ativa', true).maybeSingle();
     if (error) return falha('Não foi possível abrir', GP.err(error));
-    if (!l || l.tipo !== 'servicos') return falha('Página não encontrada', 'O link pode estar errado ou o profissional saiu do ar.');
+    if (!l || l.tipo !== 'servicos') return falha('Esta página ainda não está disponível', 'O profissional pode estar em análise pelo GoPedido, ou o link está errado. É o dono da loja? Peça a verificação no seu painel.');
     GP.aplicarCor(l.cor); document.title = `Pedir orçamento · ${l.nome}`;
     if (l.verificacao !== 'verificada') return falha(l.nome, 'Esta página ainda está em análise e não recebe pedidos por enquanto.');
     pg.innerHTML = topo(l, l.descricao || 'Mão de obra e serviços') + `<form class="card cx" id="f"><h2>Peça seu orçamento</h2>

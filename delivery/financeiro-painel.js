@@ -130,7 +130,7 @@
   function dica() {
     const el = $('fin-dica'); if (!el) return;
     el.innerHTML = loja.pdv_ativo ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><a class="btn btn-primary btn-sm" href="caixa.html?loja=${loja.id}">${ic('cash')}Abrir o caixa</a>${loja.mesas_ativo ? `<a class="btn btn-ghost btn-sm" href="garcom.html?loja=${loja.id}">${ic('users')}Mesas</a>` : ''}</div>`
-      : `<p class="small muted" style="margin:0 0 12px">Vende também no balcão ou tem mesas? Ligue em <b>Minha loja → Caixa e mesas</b>.</p>`;
+      : `<p class="small muted dl-only as-show" style="margin:0 0 12px">Vende também no balcão ou tem mesas? Ligue em <b>Minha loja → Caixa e mesas</b>.</p>`;
   }
 
   // ---------- Relatório ----------

@@ -1562,8 +1562,8 @@
       })();
     }
 
-    // Regra da Play Store: a venda dos planos do GoPedido fica fora do app
-    GP.mostrarPlanos = (o = {}) => GP.confirmar(o.titulo || 'Plano da sua conta', { texto: 'O seu plano atual é o ' + GP.planoNome(o.atual || 'gratis') + '. Não é possível contratar ou trocar de plano por este aplicativo.', ok: 'Entendi', cancelar: 'Fechar', icone: 'star' });
+    // Regra da Play Store: a venda dos planos fica fora do app. Pode dizer que a troca é pelo site, mas sem preço, sem link e sem incentivar a compra
+    GP.mostrarPlanos = (o = {}) => GP.confirmar(o.titulo || 'Plano da sua conta', { texto: (/^Seu plano /.test(o.texto || '') ? o.texto.split('. ')[0] : 'O seu plano atual é o ' + GP.planoNome(o.atual || 'gratis')) + '. Para trocar de plano, entre na sua conta pelo nosso site.', ok: 'Entendi', cancelar: 'Fechar', icone: 'star' });
   }
 
   const iniciar = () => {
