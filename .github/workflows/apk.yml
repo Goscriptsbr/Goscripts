@@ -1,0 +1,66 @@
+name: APK Tesouros do Brasil
+on:
+  push:
+    branches: [tesouros]
+    paths-ignore: ['saida/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  GODOT: 4.5-stable
+  MODELOS: 4.5.stable
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Baixar o Godot
+        run: |
+          B=https://github.com/godotengine/godot-builds/releases/download/$GODOT
+          curl -fsSL -o g.zip $B/Godot_v${GODOT}_linux.x86_64.zip
+          curl -fsSL -o t.tpz $B/Godot_v${GODOT}_export_templates.tpz
+          unzip -q g.zip -d "$RUNNER_TEMP" && unzip -q t.tpz -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v${GODOT}_linux.x86_64" "$RUNNER_TEMP/godot"
+          mkdir -p ~/.local/share/godot/export_templates/$MODELOS ~/.config/godot
+          mv "$RUNNER_TEMP"/templates/* ~/.local/share/godot/export_templates/$MODELOS/
+          rm g.zip t.tpz
+          cat > ~/.config/godot/editor_settings-4.5.tres <<FIM
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$PWD/teste.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          FIM
+      - name: Conferir as regras
+        run: python3 ferramentas/escopo.py && python3 ferramentas/confere.py 5
+      - name: Importar e testar o jogo
+        run: |
+          mkdir -p saida && touch saida/.gdignore
+          "$RUNNER_TEMP/godot" --headless --path . --import > saida/importa.log 2>&1 || true
+          timeout 600 "$RUNNER_TEMP/godot" --headless --path . -s tests/teste.gd > saida/teste.log 2>&1 || true
+          tail -40 saida/teste.log
+          grep -q "TESTE OK" saida/teste.log
+          ! grep -E "SCRIPT ERROR|Parse Error" saida/teste.log
+      - name: Fotos do jogo rodando
+        if: always()
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null
+          FOTOS="$PWD/saida" timeout 300 xvfb-run -a -s "-screen 0 720x1560x24" "$RUNNER_TEMP/godot" --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 720x1560 -s tests/foto.gd > saida/foto.log 2>&1 || true
+      - name: Gerar o APK
+        run: |
+          "$RUNNER_TEMP/godot" --headless --path . --export-debug "Android" "$RUNNER_TEMP/TesourosDoBrasil.apk" > saida/exporta.log 2>&1 || true
+          test -s "$RUNNER_TEMP/TesourosDoBrasil.apk"
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs "$RUNNER_TEMP/TesourosDoBrasil.apk" > saida/assinatura.log 2>&1
+          cp "$RUNNER_TEMP/TesourosDoBrasil.apk" saida/
+      - name: Guardar o resultado nesta branch
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f saida && git commit -qm "Resultado: APK e fotos de $GITHUB_SHA" && git push origin HEAD:tesouros

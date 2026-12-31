@@ -1,0 +1,4 @@
+.godot/
+*.apk
+teste.log
+__pycache__/
